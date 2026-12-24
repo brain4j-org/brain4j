@@ -438,7 +438,7 @@ public class Tensors {
      * @return a zero-initialized tensor with identical shape
      */
     public static Tensor zerosLike(Tensor other) {
-        return Tensors.zeros(other.shape());
+        return Tensors.zeros(other.shape().dims());
     }
 
     /**
@@ -466,7 +466,7 @@ public class Tensors {
      * @return a 2D tensor of shape {@code [patchSize, totalPatches]}
      */
     public static Tensor im2col(Tensor input, int filterHeight, int filterWidth, int stride) {
-        int[] shape = input.shape();
+        int[] shape = input.shape().dims();
         int channels = shape[0];
         int inHeight = shape[1];
         int inWidth = shape[2];
@@ -533,7 +533,7 @@ public class Tensors {
      */
     public static Tensor col2im(Tensor cols, int channels, int inHeight, int inWidth,
                                 int filterHeight, int filterWidth, int stride) {
-        int[] colShape = cols.shape(); // [patchSize, totalPatches]
+        int[] colShape = cols.shape().dims(); // [patchSize, totalPatches]
         int patchSize = colShape[0];
         int totalPatches = colShape[1];
 

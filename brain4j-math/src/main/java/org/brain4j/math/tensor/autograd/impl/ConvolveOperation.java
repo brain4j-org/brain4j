@@ -63,9 +63,9 @@ public record ConvolveOperation(int stride) implements Operation {
             throw new IllegalStateException("GPU backward expected GPU tensors");
         }
 
-        int[] inputShape = gpuInput.shape();
-        int[] filterShape = gpuFilter.shape();
-        int[] gradOutputShape = gpuGradOutput.shape();
+        int[] inputShape = gpuInput.shape().dims();
+        int[] filterShape = gpuFilter.shape().dims();
+        int[] gradOutputShape = gpuGradOutput.shape().dims();
 
         if (inputShape.length != 4 || filterShape.length != 4 || gradOutputShape.length != 4) {
             throw new IllegalArgumentException("2D convolution backward requires 4D tensors");
@@ -139,8 +139,8 @@ public record ConvolveOperation(int stride) implements Operation {
     }
 
     private Tensor[] backwardCpu(Tensor gradOutput, Tensor input, Tensor filter) {
-        int[] inputShape = input.shape();
-        int[] filterShape = filter.shape();
+        int[] inputShape = input.shape().dims();
+        int[] filterShape = filter.shape().dims();
 
         int batch = inputShape[0];
         int inChannels = inputShape[1];
@@ -151,8 +151,8 @@ public record ConvolveOperation(int stride) implements Operation {
         int filterHeight = filterShape[2];
         int filterWidth = filterShape[3];
 
-        int outHeight = gradOutput.shape()[2];
-        int outWidth = gradOutput.shape()[3];
+        int outHeight = gradOutput.shape().dims()[2];
+        int outWidth = gradOutput.shape().dims()[3];
 
         Tensor gradInput = Tensors.zerosLike(input);
         Tensor gradFilter = Tensors.zerosLike(filter);
@@ -169,7 +169,7 @@ public record ConvolveOperation(int stride) implements Operation {
 
             Tensor dYCol = dOutBatch.reshape(numFilters, outHeight * outWidth);
             Tensor dWCol = dYCol.matmul(xCol.transpose());
-            gradFilter = gradFilter.add(dWCol.reshape(filter.shape()));
+            gradFilter = gradFilter.add(dWCol.reshape(filter.shape().dims()));
 
             Tensor dXCol = wCol.transpose().matmul(dYCol);
             Tensor dInputBatch = Tensors.col2im(

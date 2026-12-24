@@ -35,7 +35,7 @@ public class AddOperation implements Operation {
      * @return gradient reduced to the target shape
      */
     static Tensor reduceTo(Tensor grad, Tensor like) {
-        if (grad.rank() == like.rank() && Arrays.equals(grad.shape(), like.shape())) {
+        if (grad.rank() == like.rank() && Arrays.equals(grad.shape().dims(), like.shape().dims())) {
             return grad.copy();
         }
 
@@ -46,12 +46,12 @@ public class AddOperation implements Operation {
         }
 
         for (int dim = 0; dim < like.rank(); dim++) {
-            if (like.shape()[dim] == 1 && reduced.shape()[dim] != 1) {
+            if (like.shape().dims()[dim] == 1 && reduced.shape().dims()[dim] != 1) {
                 reduced = reduced.sum(dim, true);
             }
 
         }
 
-        return reduced.reshape(like.shape());
+        return reduced.reshape(like.shape().dims());
     }
 }

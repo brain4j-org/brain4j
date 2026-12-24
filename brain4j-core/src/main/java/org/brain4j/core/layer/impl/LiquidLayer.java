@@ -121,14 +121,14 @@ public class LiquidLayer extends Layer {
 
         if (input.rank() != 3) {
             throw Commons.illegalArgument("Signal must have shape [batch, timesteps, features]! Got: %s",
-                Arrays.toString(input.shape()));
+                Arrays.toString(input.shape().dims()));
         }
 
         Tensor deltas = inputs.length > 1 ? inputs[1] : null;
 
         if (deltas != null && deltas.rank() != 2) {
             throw Commons.illegalArgument("Deltas must have shape [batch, timesteps]! Got: %s",
-                Arrays.toString(deltas.shape()));
+                Arrays.toString(deltas.shape().dims()));
         }
 
         int batch = input.shapeAt(0);

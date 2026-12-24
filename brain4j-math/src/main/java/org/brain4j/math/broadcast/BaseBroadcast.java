@@ -17,8 +17,8 @@ public abstract class BaseBroadcast implements BroadcastOperation {
      */
     @Override
     public final Tensor defaultOp(Tensor A, Tensor B) {
-        int[] shapeA = A.shape();
-        int[] shapeB = B.shape();
+        int[] shapeA = A.shape().dims();
+        int[] shapeB = B.shape().dims();
 
         float[] aData = A.data();
         float[] bData = B.data();
@@ -127,8 +127,8 @@ public abstract class BaseBroadcast implements BroadcastOperation {
      */
     @Override
     public Tensor fallbackOp(Tensor A, Tensor B) {
-        int[] shapeA = A.shape();
-        int[] shapeB = B.shape();
+        int[] shapeA = A.shape().dims();
+        int[] shapeB = B.shape().dims();
 
         float[] aData = A.data();
         float[] bData = B.data();

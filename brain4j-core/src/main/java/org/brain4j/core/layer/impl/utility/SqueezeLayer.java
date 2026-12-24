@@ -74,7 +74,7 @@ public class SqueezeLayer extends Layer {
             Tensor input = inputs[i];
 
             if (config.dimension == -1) {
-                int[] shape = input.shape();
+                int[] shape = input.shape().dims();
                 int[] newShape = new int[shape.length];
                 int count = 0;
 

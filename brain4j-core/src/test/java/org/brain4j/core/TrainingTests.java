@@ -69,7 +69,7 @@ public class TrainingTests {
         trainer.fit(data, 1);
         
         Tensor prediction = model.predict(Tensors.vector(1, 2).reshape(1, 2));
-        assertArrayEquals(new int[] { 1, 1 }, prediction.shape());
+        assertArrayEquals(new int[] { 1, 1 }, prediction.shape().dims());
     }
     
     @Test

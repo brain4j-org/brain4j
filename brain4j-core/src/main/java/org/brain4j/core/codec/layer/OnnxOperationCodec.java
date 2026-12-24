@@ -45,7 +45,7 @@ public class OnnxOperationCodec implements JsonCodec<OnnxFormat.OnnxOperationLay
 
         for (var entry : layer.constants().entrySet()) {
             ObjectNode tensorNode = constants.putObject(entry.getKey());
-            tensorNode.put("shape", Shape.of(entry.getValue().shape()).toString());
+            tensorNode.put("shape", Shape.of(entry.getValue().shape().dims()).toString());
         }
 
         out.set("constants", constants);

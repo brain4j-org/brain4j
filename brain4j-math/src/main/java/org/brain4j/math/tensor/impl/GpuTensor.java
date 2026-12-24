@@ -186,7 +186,7 @@ public class GpuTensor extends BaseTensor {
      * @return persistent GPU tensor
      */
     public static GpuTensor persistent(Tensor first, Device device) {
-        return new GpuTensor(device, true, first.shape(), first.data());
+        return new GpuTensor(device, true, first.shape().dims(), first.data());
     }
 
     /**

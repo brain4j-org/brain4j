@@ -58,7 +58,7 @@ public class SafeTensors {
 
                 ArrayNode shape = MAPPER.createArrayNode();
 
-                for (int dimension : weight.shape()) {
+                for (int dimension : weight.shape().dims()) {
                     shape.add(dimension);
                 }
 

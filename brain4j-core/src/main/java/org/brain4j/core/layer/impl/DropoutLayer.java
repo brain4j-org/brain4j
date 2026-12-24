@@ -92,7 +92,7 @@ public class DropoutLayer extends Layer {
 
             result[i] = reshaped.mulGrad(tensorMask)
                 .div(1 - config.dropoutRate)
-                .reshapeGrad(input.shape());
+                .reshapeGrad(input.shape().dims());
         }
 
         return result;

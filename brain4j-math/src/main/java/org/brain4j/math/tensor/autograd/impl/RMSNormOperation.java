@@ -34,7 +34,7 @@ public record RMSNormOperation(double epsilon) implements Operation {
 
         Tensor gradW = AddOperation.reduceTo(go.times(xh), w);
 
-        int features = x.shape()[x.rank() - 1];
+        int features = x.shape().dims()[x.rank() - 1];
         Tensor meanGoXh = go.times(xh).sum(-1, true).divide(features);
         Tensor dx = go.minus(xh.times(meanGoXh)).times(w).divide(rms);
 
@@ -42,7 +42,7 @@ public record RMSNormOperation(double epsilon) implements Operation {
     }
 
     private Tensor rmsOf(Tensor owned) {
-        int features = owned.shape()[owned.rank() - 1];
+        int features = owned.shape().dims()[owned.rank() - 1];
         Tensor meanSq = owned.times(owned).sum(-1, true).divide(features);
         return meanSq.add(epsilon).sqrt();
     }

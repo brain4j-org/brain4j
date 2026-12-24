@@ -34,8 +34,8 @@ public class GemmOperation implements Operation {
     }
 
     private boolean checkShape(Tensor a, Tensor b) {
-        int[] inShape = a.shape();
-        int[] weightShape = b.shape();
+        int[] inShape = a.shape().dims();
+        int[] weightShape = b.shape().dims();
 
         int n = inShape[inShape.length - 1];
         int k = weightShape[weightShape.length - 2];

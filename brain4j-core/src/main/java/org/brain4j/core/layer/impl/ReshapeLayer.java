@@ -78,7 +78,7 @@ public class ReshapeLayer extends Layer {
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
         Tensor input = inputs[0];
 
-        int[] inputShape = input.shape();
+        int[] inputShape = input.shape().dims();
         int[] newShape = new int[config.shape.rank() + 1];
 
         newShape[0] = inputShape[0];

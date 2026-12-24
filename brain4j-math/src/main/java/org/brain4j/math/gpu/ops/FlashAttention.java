@@ -55,7 +55,7 @@ public final class FlashAttention {
         boolean causal
     ) {
         ShapeInfo shape = validateForwardInputs(query, key, value);
-        GpuTensor output = new GpuTensor(query.device(), query.shape());
+        GpuTensor output = new GpuTensor(query.device(), query.shape().dims());
 
         dispatchForward("flash_attention_forward", query, key, value, output, null, shape, scale, causal);
         return output;
@@ -79,7 +79,7 @@ public final class FlashAttention {
         boolean causal
     ) {
         ShapeInfo shape = validateForwardInputs(query, key, value);
-        GpuTensor output = new GpuTensor(query.device(), query.shape());
+        GpuTensor output = new GpuTensor(query.device(), query.shape().dims());
         GpuTensor lse = new GpuTensor(query.device(), new int[] { shape.batchSize, shape.numHeads, shape.seqLen });
 
         dispatchForward("flash_attention_forward_with_lse", query, key, value, output, lse, shape, scale, causal);
@@ -109,7 +109,7 @@ public final class FlashAttention {
             throw new IllegalArgumentException("Tiled FlashAttention supports headDim <= 64, got " + shape.headDim);
         }
 
-        GpuTensor output = new GpuTensor(query.device(), query.shape());
+        GpuTensor output = new GpuTensor(query.device(), query.shape().dims());
         GpuTensor lse = new GpuTensor(query.device(), new int[] { shape.batchSize, shape.numHeads, shape.seqLen });
 
         dispatchForward("flash_attention_forward_tiled", query, key, value, output, lse, shape, scale, causal);
@@ -141,9 +141,9 @@ public final class FlashAttention {
     ) {
         ShapeInfo shape = validateBackwardInputs(query, key, value, output, gradOutput, lse);
         Device device = query.device();
-        GpuTensor dQ = new GpuTensor(device, query.shape());
-        GpuTensor dK = new GpuTensor(device, key.shape());
-        GpuTensor dV = new GpuTensor(device, value.shape());
+        GpuTensor dQ = new GpuTensor(device, query.shape().dims());
+        GpuTensor dK = new GpuTensor(device, key.shape().dims());
+        GpuTensor dV = new GpuTensor(device, value.shape().dims());
 
         dispatchBackwardKV("flash_attention_backward", query, key, value, output, gradOutput, lse, dK, dV, shape, scale, causal);
         dispatchBackwardQ("flash_attention_backward_dq", query, key, value, output, gradOutput, lse, dQ, shape, scale, causal);
@@ -176,9 +176,9 @@ public final class FlashAttention {
     ) {
         ShapeInfo shape = validateBackwardInputs(query, key, value, output, gradOutput, lse);
         Device device = query.device();
-        GpuTensor dQ = new GpuTensor(device, query.shape());
-        GpuTensor dK = new GpuTensor(device, key.shape());
-        GpuTensor dV = new GpuTensor(device, value.shape());
+        GpuTensor dQ = new GpuTensor(device, query.shape().dims());
+        GpuTensor dK = new GpuTensor(device, key.shape().dims());
+        GpuTensor dV = new GpuTensor(device, value.shape().dims());
 
         dK.dataBuffer().write(new float[dK.size()]);
         dV.dataBuffer().write(new float[dV.size()]);
@@ -351,9 +351,9 @@ public final class FlashAttention {
         requireRank4("key", key);
         requireRank4("value", value);
 
-        int[] qShape = query.shape();
-        int[] kShape = key.shape();
-        int[] vShape = value.shape();
+        int[] qShape = query.shape().dims();
+        int[] kShape = key.shape().dims();
+        int[] vShape = value.shape().dims();
 
         if (qShape[0] != kShape[0] || qShape[0] != vShape[0]
             || qShape[1] != kShape[1] || qShape[1] != vShape[1]
@@ -382,8 +382,8 @@ public final class FlashAttention {
     ) {
         ShapeInfo shape = validateForwardInputs(query, key, value);
         requireSameDevice(query, output, gradOutput, lse);
-        requireShape("output", output, query.shape());
-        requireShape("gradOutput", gradOutput, query.shape());
+        requireShape("output", output, query.shape().dims());
+        requireShape("gradOutput", gradOutput, query.shape().dims());
         requireShape("lse", lse, new int[] { shape.batchSize, shape.numHeads, shape.seqLen });
         return shape;
     }
@@ -395,10 +395,10 @@ public final class FlashAttention {
     }
 
     private static void requireShape(String name, GpuTensor tensor, int[] expectedShape) {
-        if (!Arrays.equals(tensor.shape(), expectedShape)) {
+        if (!Arrays.equals(tensor.shape().dims(), expectedShape)) {
             throw new IllegalArgumentException(
                 name + " shape mismatch. Expected " + Arrays.toString(expectedShape) +
-                ", got " + Arrays.toString(tensor.shape())
+                ", got " + Arrays.toString(tensor.shape().dims())
             );
         }
     }

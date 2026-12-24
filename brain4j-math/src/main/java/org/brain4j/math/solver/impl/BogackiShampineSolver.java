@@ -51,7 +51,7 @@ public class BogackiShampineSolver implements NumericalSolver {
         Tensor k1;
         Tensor cached = cachedK1.get();
 
-        if (cached != null && Arrays.equals(cached.shape(), hidden.shape())) {
+        if (cached != null && Arrays.equals(cached.shape().dims(), hidden.shape().dims())) {
             k1 = cached;
         } else {
             k1 = computeF(hidden, projInput, hiddenFunction);
@@ -85,7 +85,7 @@ public class BogackiShampineSolver implements NumericalSolver {
         Tensor k1;
         Tensor cached = cachedK1.get();
 
-        if (cached != null && Arrays.equals(cached.shape(), hidden.shape())) {
+        if (cached != null && Arrays.equals(cached.shape().dims(), hidden.shape().dims())) {
             k1 = cached;
         } else {
             k1 = computeF(hidden, projInput, hiddenFunction);

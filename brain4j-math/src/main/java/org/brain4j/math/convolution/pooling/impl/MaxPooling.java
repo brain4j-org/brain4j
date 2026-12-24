@@ -44,7 +44,7 @@ public class MaxPooling extends PoolingProvider {
      */
     @Override
     public Tensor poolCPU(Tensor input) {
-        int[] shape = input.shape();
+        int[] shape = input.shape().dims();
         int rank = input.rank();
 
         if (rank < 2) {
@@ -90,7 +90,7 @@ public class MaxPooling extends PoolingProvider {
             return poolCPU(input);
         }
 
-        int[] shape = A.shape();
+        int[] shape = A.shape().dims();
         int rank = shape.length;
 
         int inHeight = shape[rank - 2];
@@ -147,7 +147,7 @@ public class MaxPooling extends PoolingProvider {
      */
     @Override
     public Tensor backwardCPU(Tensor gradOutput, Tensor input) {
-        int[] shape = input.shape();
+        int[] shape = input.shape().dims();
         int rank = shape.length;
 
         int inHeight = shape[rank - 2];
@@ -178,7 +178,7 @@ public class MaxPooling extends PoolingProvider {
     public Tensor backwardGPU(GpuTensor gradient, GpuTensor input) {
         Device device = input.device();
 
-        int[] shape = input.shape();
+        int[] shape = input.shape().dims();
         int rank = shape.length;
 
         int inHeight = shape[rank - 2];

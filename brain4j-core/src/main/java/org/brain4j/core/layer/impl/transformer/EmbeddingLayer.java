@@ -80,7 +80,7 @@ public class EmbeddingLayer extends Layer {
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
         Tensor input = inputs[0];
-        int[] shape = input.shape();
+        int[] shape = input.shape().dims();
 
         if (shape.length != 2) {
             throw Commons.illegalState("Input must have shape [batch, seq_length]! Got: %s",

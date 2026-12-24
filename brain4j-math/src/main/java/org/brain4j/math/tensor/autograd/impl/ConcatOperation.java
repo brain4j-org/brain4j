@@ -38,8 +38,8 @@ public record ConcatOperation(int dimension) implements Operation {
         Tensor a = inputs[0];
         Tensor b = inputs[1];
 
-        int[] shapeA = a.shape();
-        int[] shapeB = b.shape();
+        int[] shapeA = a.shape().dims();
+        int[] shapeB = b.shape().dims();
         int rank = shapeA.length;
         int actualDim = dimension;
 

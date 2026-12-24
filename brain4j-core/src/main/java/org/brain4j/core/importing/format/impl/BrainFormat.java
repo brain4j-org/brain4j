@@ -224,7 +224,7 @@ public class BrainFormat implements BinaryFormat<Sequential> {
 
                 ArrayNode shape = MAPPER.createArrayNode();
 
-                for (int d : tensor.shape()) {
+                for (int d : tensor.shape().dims()) {
                     shape.add(d);
                 }
 

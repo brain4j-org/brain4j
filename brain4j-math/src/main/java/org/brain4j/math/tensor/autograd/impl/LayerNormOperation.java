@@ -36,7 +36,7 @@ public record LayerNormOperation(double epsilon) implements Operation {
         Tensor x = inputs[0];
         Tensor w = inputs[1];
 
-        int features = x.shape()[x.rank() - 1];
+        int features = x.shape().dims()[x.rank() - 1];
 
         Tensor go = gradOutput.copy();
         Tensor xx = x.copy();

@@ -205,7 +205,7 @@ public record Sequential(Graph graph, ModelLayout layout, Device device, List<La
 
             Tensor weightsTensor = layer.param("weights");
 
-            String shape = weightsTensor == null ? "N/A" : Arrays.toString(weightsTensor.shape());
+            String shape = weightsTensor == null ? "N/A" : Arrays.toString(weightsTensor.shape().dims());
             String row = pattern.formatted(i, layerType, shape, format.format(total), layer.activation().name());
 
             builder.append(row);

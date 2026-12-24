@@ -35,9 +35,9 @@ public class NormalMatMulProvider implements MatmulProvider {
         int rankA = a.rank();
         int rankB = b.rank();
 
-        int[] shapeA = a.shape();
-        int[] shapeB = b.shape();
-        int[] shapeC = c.shape();
+        int[] shapeA = a.shape().dims();
+        int[] shapeB = b.shape().dims();
+        int[] shapeC = c.shape().dims();
 
         int batchA = 1;
         int batchB = 1;

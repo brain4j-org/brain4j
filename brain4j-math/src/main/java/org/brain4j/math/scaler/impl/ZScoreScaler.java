@@ -72,7 +72,7 @@ public class ZScoreScaler implements FeatureScaler {
             out[i] = (data[i] - mean) / std;
         }
 
-        return Tensors.create(tensor.shape(), out);
+        return Tensors.create(tensor.shape().dims(), out);
     }
 
     /**

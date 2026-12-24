@@ -88,7 +88,7 @@ public class BroadcastDiv extends BaseBroadcast {
     protected void bias(Tensor output, Tensor biasTensor) {
         float[] out = output.data();
         float[] bv = biasTensor.data();
-        int[] shape = output.shape();
+        int[] shape = output.shape().dims();
 
         int batch = shape[0];
         int filters = shape[1];
@@ -114,7 +114,7 @@ public class BroadcastDiv extends BaseBroadcast {
     protected void biasSimd(Tensor output, Tensor biasTensor) {
         float[] out = output.data();
         float[] bv = biasTensor.data();
-        int[] shape = output.shape();
+        int[] shape = output.shape().dims();
 
         int batch = shape[0];
         int filters = shape[1];

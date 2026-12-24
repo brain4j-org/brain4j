@@ -111,9 +111,9 @@ public class ParallelTranspose extends RecursiveAction {
      * @param dim2 second axis
      */
     public static void transpose(BaseTensor source, BaseTensor result, int dim1, int dim2) {
-        int rank = source.shape().length;
+        int rank = source.shape().dims().length;
 
-        int[] dstShape = result.shape();
+        int[] dstShape = result.shape().dims();
         int[] srcStride = source.strides();
         int[] dstStride = result.strides();
 

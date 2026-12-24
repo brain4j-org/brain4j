@@ -59,8 +59,8 @@ public class ParallelConvolve {
             ? new SIMDConvolveProvider()
             : new NormalConvolveProvider();
 
-        int[] aShape = a.shape();
-        int[] bShape = b.shape();
+        int[] aShape = a.shape().dims();
+        int[] bShape = b.shape().dims();
 
         boolean aHasBatch = aShape.length == 4;
         int batch = aHasBatch ? aShape[0] : 1;

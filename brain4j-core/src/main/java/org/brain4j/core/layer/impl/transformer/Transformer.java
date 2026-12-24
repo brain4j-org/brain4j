@@ -185,7 +185,7 @@ public abstract class Transformer<T extends Transformer<T>> extends Layer {
         if (input.rank() != 3) {
             throw Commons.illegalArgument(
                     "Input must have shape [batch, seq_length, dimension]! Got: %s",
-                    Arrays.toString(input.shape())
+                    Arrays.toString(input.shape().dims())
             );
         }
 

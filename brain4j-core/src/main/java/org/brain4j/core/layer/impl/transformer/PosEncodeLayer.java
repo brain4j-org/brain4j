@@ -103,7 +103,7 @@ public class PosEncodeLayer extends Layer {
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
         Tensor input = inputs[0];
-        int[] shape = input.shape();
+        int[] shape = input.shape().dims();
 
         if (shape.length != 3) {
             throw Commons.illegalArgument("Input must have shape [batch, seq_length, dimension]! Got: %s",

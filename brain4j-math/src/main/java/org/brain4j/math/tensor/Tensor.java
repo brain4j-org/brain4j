@@ -73,9 +73,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * For example, a 2x3 matrix would return [2, 3], while a
      * 3D tensor of size 2x3x4 would return [2, 3, 4].
      *
-     * @return array containing size of each dimension
+     * @return the tensor shape
      */
-    int[] shape();
+    Shape shape();
 
     /**
      * Returns the raw data buffer of this tensor.

@@ -315,7 +315,7 @@ public class CpuTensor extends BaseTensor {
     @Override
     public Tensor matmul(Tensor other) {
         int[] shapeA = this.shape;
-        int[] shapeB = other.shape();
+        int[] shapeB = other.shape().dims();
 
         if (shapeA.length < 2 || shapeB.length < 2) {
             throw new IllegalArgumentException("Matrix multiplication requires at least 2D tensors!");

@@ -60,7 +60,7 @@ public abstract class Updater {
             stored = persistentStorage.get(weights);
 
             if (stored == null) {
-                stored = GpuTensor.persistent(Tensors.zeros(update.shape()), gpuUpdate.device());
+                stored = GpuTensor.persistent(Tensors.zeros(update.shape().dims()), gpuUpdate.device());
                 persistentStorage.put(weights, stored);
             } else {
                 // Reuse the buffer instead of leaking GPU memory.

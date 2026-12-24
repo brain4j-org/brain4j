@@ -347,14 +347,14 @@ public class OnnxFormat implements BinaryFormat<Graph> {
     private void extractInput(Tensor input, GraphProto.Builder graphBuilder, AtomicInteger counter,
                               Map<Tensor, String> tensorNames, Map<Tensor, String> weightsMap) {
         ValueInfoProto.Builder proto = ValueInfoProto.newBuilder();
-        extractTensor(input, counter, tensorNames, weightsMap, proto, input.shape());
+        extractTensor(input, counter, tensorNames, weightsMap, proto, input.shape().dims());
         graphBuilder.addInput(proto);
     }
 
     private void extractOutput(Tensor output, GraphProto.Builder graphBuilder, AtomicInteger counter,
                                Map<Tensor, String> tensorNames, Map<Tensor, String> weightsMap) {
         ValueInfoProto.Builder proto = ValueInfoProto.newBuilder();
-        extractTensor(output, counter, tensorNames, weightsMap, proto, output.shape());
+        extractTensor(output, counter, tensorNames, weightsMap, proto, output.shape().dims());
         graphBuilder.addOutput(proto);
     }
 
@@ -377,7 +377,7 @@ public class OnnxFormat implements BinaryFormat<Graph> {
             .setName(name)
             .setDataType(TensorProto.DataType.FLOAT.getNumber());
 
-        for (long dim : tensor.shape()) {
+        for (long dim : tensor.shape().dims()) {
             builder.addDims(dim);
         }
 
@@ -492,7 +492,7 @@ public class OnnxFormat implements BinaryFormat<Graph> {
                 Tensor c = constants.get(name);
 
                 if (c != null) {
-                    dummies.add(Tensors.zeros(Shape.of(c.shape())));
+                    dummies.add(Tensors.zeros(Shape.of(c.shape().dims())));
                 } else {
                     if (idx >= inputShapes.size()) {
                         throw Commons.illegalState("Not enough input shapes for ONNX op %s: expected at least %d non-constant inputs",
@@ -511,7 +511,7 @@ public class OnnxFormat implements BinaryFormat<Graph> {
 
             Tensor out = op.compute(dummies.toArray(Tensor[]::new));
             // Strip the batch dim again to keep the graph convention without batch.
-            int[] outShape = out.shape();
+            int[] outShape = out.shape().dims();
 
             if (outShape.length > 0 && outShape[0] == 1) {
                 outShape = Arrays.copyOfRange(outShape, 1, outShape.length);

@@ -55,7 +55,7 @@ public class BroadcastPow extends BaseBroadcast {
     protected void bias(Tensor output, Tensor biasTensor) {
         float[] out = output.data();
         float[] bv = biasTensor.data();
-        int[] shape = output.shape();
+        int[] shape = output.shape().dims();
 
         int batch = shape[0];
         int filters = shape[1];

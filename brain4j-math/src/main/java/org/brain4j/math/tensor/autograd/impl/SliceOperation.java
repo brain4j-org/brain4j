@@ -48,7 +48,7 @@ public record SliceOperation(Range... ranges) implements Operation {
             return new Tensor[] { backwardGpu(gpuInput, gpuGradOutput) };
         }
 
-        int[] inputShape = input.shape();
+        int[] inputShape = input.shape().dims();
 
         Tensor gradInput = Tensors.zeros(inputShape);
         Range[] usedRanges = new Range[inputShape.length];
@@ -75,7 +75,7 @@ public record SliceOperation(Range... ranges) implements Operation {
     }
 
     private Tensor backwardGpu(GpuTensor input, GpuTensor gradOutput) {
-        int[] inputShape = input.shape();
+        int[] inputShape = input.shape().dims();
         Range[] usedRanges = usedRanges(inputShape);
         int[] expectedOutputShape = expectedOutputShape(inputShape, usedRanges);
 
@@ -149,7 +149,7 @@ public record SliceOperation(Range... ranges) implements Operation {
         int dim
     ) {
         int dims = srcIndices.length;
-        int[] gradInputShape = gradInput.shape();
+        int[] gradInputShape = gradInput.shape().dims();
         float[] gIn  = gradInput.data();
         float[] gOut = gradOutput.data();
 

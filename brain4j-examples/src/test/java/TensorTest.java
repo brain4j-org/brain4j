@@ -88,7 +88,7 @@ public class TensorTest {
         Tensor gpuB = B.to(device);
         Tensor gpuC = gpuA.concat(gpuB);
 
-        assertArrayEquals(C.shape(), gpuC.shape());
+        assertArrayEquals(C.shape().dims(), gpuC.shape().dims());
         assertArrayEquals(C.data(), gpuC.data(), 0.001f);
     }
 
@@ -102,7 +102,7 @@ public class TensorTest {
         Tensor gpuB = B.to(device);
         Tensor gpuC = gpuA.matmul(gpuB);
 
-        assertArrayEquals(C.shape(), gpuC.shape());
+        assertArrayEquals(C.shape().dims(), gpuC.shape().dims());
         assertArrayEquals(C.data(), gpuC.data(), 0.001f);
     }
 
@@ -116,7 +116,7 @@ public class TensorTest {
         Tensor gpuA = A.to(device);
         Tensor gpuB = gpuA.slice(ranges);
 
-        assertArrayEquals(B.shape(), gpuB.shape());
+        assertArrayEquals(B.shape().dims(), gpuB.shape().dims());
         assertArrayEquals(B.data(), gpuB.data(), 0.001f);
     }
 
@@ -193,7 +193,7 @@ public class TensorTest {
         Tensor gpuB = B.to(device);
         Tensor gpuC = gpuA.matmul(gpuB.transpose());
 
-        assertArrayEquals(C.shape(), gpuC.shape());
+        assertArrayEquals(C.shape().dims(), gpuC.shape().dims());
         assertArrayEquals(C.data(), gpuC.data(), 0.001f);
     }
 
@@ -207,7 +207,7 @@ public class TensorTest {
 
         Tensor transposed = t.transpose(0, 1);
 
-        assertArrayEquals(new int[]{2, 2, 2}, transposed.shape());
+        assertArrayEquals(new int[]{2, 2, 2}, transposed.shape().dims());
 
         assertEquals(1, transposed.get(0, 0, 0));
         assertEquals(5, transposed.get(0, 1, 0));
@@ -225,7 +225,7 @@ public class TensorTest {
         Tensor A_T = A.transpose();
         Tensor A_T_clone = A_T.copy();
 
-        int[] expectedStrides = Tensors.computeStrides(A_T_clone.shape());
+        int[] expectedStrides = Tensors.computeStrides(A_T_clone.shape().dims());
         assertArrayEquals(expectedStrides, A_T_clone.strides(),
                 "Cloned transposed tensor should have contiguous strides");
 
@@ -263,7 +263,7 @@ public class TensorTest {
         Tensor dP = dO.matmul(V_T);
         Tensor PdP = P.times(dP);
 
-        assertArrayEquals(new int[]{2, 2}, PdP.shape());
+        assertArrayEquals(new int[]{2, 2}, PdP.shape().dims());
         assertEquals(2.1f, PdP.get(0, 0), 0.01f);
         assertEquals(2.1f, PdP.get(0, 1), 0.01f);
         assertEquals(1.2f, PdP.get(1, 0), 0.01f);
@@ -297,7 +297,7 @@ public class TensorTest {
         Tensor result = C_T.matmul(D);
 
         // check that the result is equal to C_T (since D is identity)
-        assertArrayEquals(C_T.shape(), result.shape());
+        assertArrayEquals(C_T.shape().dims(), result.shape().dims());
 
         assertEquals(22, result.get(0, 0), 0.01f);
         assertEquals(49, result.get(0, 1), 0.01f);

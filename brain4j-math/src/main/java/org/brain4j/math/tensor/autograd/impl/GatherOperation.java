@@ -34,10 +34,10 @@ public class GatherOperation implements Operation {
         GpuTensor ids = toGpu(inputs[0], device);
         GpuTensor table = toGpu(inputs[1], device);
 
-        int batchSize = ids.shape()[0];
-        int seqLength = ids.shape()[1];
-        int vocabSize = table.shape()[0];
-        int embeddingDim = table.shape()[table.rank() - 1];
+        int batchSize = ids.shape().dims()[0];
+        int seqLength = ids.shape().dims()[1];
+        int vocabSize = table.shape().dims()[0];
+        int embeddingDim = table.shape().dims()[table.rank() - 1];
 
         GpuTensor output = new GpuTensor(device, new int[]{batchSize, seqLength, embeddingDim});
 
@@ -70,15 +70,15 @@ public class GatherOperation implements Operation {
         GpuTensor table = toGpu(inputs[1], device);
         GpuTensor go = toGpu(gradOutput, device);
 
-        int batchSize = ids.shape()[0];
-        int seqLength = ids.shape()[1];
-        int embeddingDim = table.shape()[table.rank() - 1];
+        int batchSize = ids.shape().dims()[0];
+        int seqLength = ids.shape().dims()[1];
+        int embeddingDim = table.shape().dims()[table.rank() - 1];
         float[] idsData = ids.data();
         Map<Integer, List<Integer>> groups = new LinkedHashMap<>();
 
         for (int p = 0; p < batchSize * seqLength; p++) {
             int tokenId = (int) idsData[p];
-            tokenId = Math.clamp(tokenId, 0, table.shape()[0] - 1);
+            tokenId = Math.clamp(tokenId, 0, table.shape().dims()[0] - 1);
             groups.computeIfAbsent(tokenId, k -> new ArrayList<>()).add(p);
         }
 
@@ -103,7 +103,7 @@ public class GatherOperation implements Operation {
 
         rowPtr[unique] = cursor;
 
-        int[] tableShape = table.shape();
+        int[] tableShape = table.shape().dims();
         GpuTensor gradTable = new GpuTensor(device, tableShape);
 
         try (GpuContext.QueueHandle qh = GpuContext.getOrCreateQueue(device)) {
@@ -124,15 +124,15 @@ public class GatherOperation implements Operation {
                 .launch(qh.queue(), Math.max(1, unique));
         }
 
-        Tensor gradIds = Tensors.zeros(ids.shape()).to(device);
+        Tensor gradIds = Tensors.zeros(ids.shape().dims()).to(device);
         return new Tensor[] { gradIds, gradTable };
     }
 
     private Tensor computeCpu(Tensor ids, Tensor table) {
-        int[] idsShape = ids.shape();
+        int[] idsShape = ids.shape().dims();
         int batchSize = idsShape[0];
         int seqLength = idsShape[1];
-        int embeddingDim = table.shape()[table.rank() - 1];
+        int embeddingDim = table.shape().dims()[table.rank() - 1];
 
         float[] idsData = ids.data();
         float[] tableData = table.data();
@@ -153,9 +153,9 @@ public class GatherOperation implements Operation {
     }
 
     private Tensor[] backwardCpu(Tensor gradOutput, Tensor ids, Tensor table) {
-        int[] tableShape = table.shape();
-        int batchSize = ids.shape()[0];
-        int seqLength = ids.shape()[1];
+        int[] tableShape = table.shape().dims();
+        int batchSize = ids.shape().dims()[0];
+        int seqLength = ids.shape().dims()[1];
         int embeddingDim = tableShape[table.rank() - 1];
 
         float[] idsData = ids.data();
@@ -177,7 +177,7 @@ public class GatherOperation implements Operation {
         }
 
         Tensor gradTable = Tensors.create(Arrays.copyOf(tableShape, tableShape.length), tableGrad);
-        return new Tensor[] { Tensors.zeros(ids.shape()), gradTable };
+        return new Tensor[] { Tensors.zeros(ids.shape().dims()), gradTable };
     }
 
     private Device resolveDevice(Tensor... tensors) {

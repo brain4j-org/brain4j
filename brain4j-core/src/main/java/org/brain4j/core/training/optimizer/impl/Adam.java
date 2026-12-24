@@ -71,8 +71,8 @@ public class Adam implements Optimizer {
         Tensor second = secondMomentum.get(weights);
 
         if (first == null || second == null) {
-            first = Tensors.zeros(normalized.shape());
-            second = Tensors.zeros(normalized.shape());
+            first = Tensors.zeros(normalized.shape().dims());
+            second = Tensors.zeros(normalized.shape().dims());
 
             if (normalized instanceof GpuTensor gpuTensor) {
                 Device device = gpuTensor.device();

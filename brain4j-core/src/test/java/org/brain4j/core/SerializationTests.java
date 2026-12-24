@@ -35,8 +35,8 @@ class SerializationTests {
             for (String name : original.layers().getFirst().parameters().keySet()) {
                 assertNotNull(loaded.layers().getFirst().parameters().get(name));
                 assertArrayEquals(
-                    original.layers().getFirst().parameters().get(name).shape(),
-                    loaded.layers().getFirst().parameters().get(name).shape()
+                    original.layers().getFirst().parameters().get(name).shape().dims(),
+                    loaded.layers().getFirst().parameters().get(name).shape().dims()
                 );
             }
 

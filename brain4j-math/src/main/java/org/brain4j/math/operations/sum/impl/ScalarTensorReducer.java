@@ -17,7 +17,7 @@ public class ScalarTensorReducer implements TensorReducer {
      */
     @Override
     public Tensor sum(Tensor tensor, int dim, boolean keepDim) {
-        int[] shape = tensor.shape();
+        int[] shape = tensor.shape().dims();
 
         if (dim < 0 || dim >= shape.length) {
             throw new IllegalArgumentException("Dimension " + dim + " out of bounds for tensor of shape " + Arrays.toString(shape));

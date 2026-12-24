@@ -86,7 +86,7 @@ public interface Activation {
      * @return a new tensor with activated values
      */
     default Tensor activate(Tensor input) {
-        int[] shape = input.shape();
+        int[] shape = input.shape().dims();
 
         if (input instanceof GpuTensor gpuInput) {
             return computeGpu(gpuInput, "forward");
@@ -109,7 +109,7 @@ public interface Activation {
      * @return the derivative tensor
      */
     default Tensor derivative(Tensor input, Tensor output, Tensor gradOut) {
-        int[] shape = input.shape();
+        int[] shape = input.shape().dims();
 
         if (input instanceof GpuTensor gpuInput) {
             Tensor derivative = computeGpu(gpuInput, "backward");
@@ -131,7 +131,7 @@ public interface Activation {
 
     private GpuTensor computeGpu(GpuTensor input, String suffix) {
         Device device = input.device();
-        GpuTensor result = new GpuTensor(device, input.shape());
+        GpuTensor result = new GpuTensor(device, input.shape().dims());
 
         try (GpuContext.QueueHandle queue = GpuContext.getOrCreateQueue(device)) {
             ComputeFunction kernel = GpuContext.findFunction(device, "activation_" + suffix);

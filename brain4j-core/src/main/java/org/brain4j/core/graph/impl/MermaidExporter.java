@@ -161,7 +161,7 @@ public class MermaidExporter implements GraphExporter {
     }
 
     private String formatWeight(Tensor tensor) {
-        return Arrays.stream(tensor.shape())
+        return Arrays.stream(tensor.shape().dims())
             .mapToObj(String::valueOf)
             .collect(Collectors.joining("x"));
     }

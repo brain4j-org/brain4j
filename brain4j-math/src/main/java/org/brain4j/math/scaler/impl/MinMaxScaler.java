@@ -73,7 +73,7 @@ public class MinMaxScaler implements FeatureScaler {
                 * (rangeMax - rangeMin) + rangeMin;
         }
 
-        return Tensors.create(tensor.shape(), out);
+        return Tensors.create(tensor.shape().dims(), out);
     }
 
     /**

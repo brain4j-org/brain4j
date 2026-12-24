@@ -209,7 +209,7 @@ public class Node implements Copyable<Node> {
                 }
 
                 throw Commons.illegalArgument("Input must have shape %s! Got: %s",
-                    Arrays.toString(shape.dims()), Arrays.toString(input.shape()));
+                    Arrays.toString(shape.dims()), Arrays.toString(input.shape().dims()));
             }
 
             return inputs;
@@ -228,7 +228,7 @@ public class Node implements Copyable<Node> {
                 return false;
             }
 
-            int[] inputShape = input.shape();
+            int[] inputShape = input.shape().dims();
             int[] targetShape = shape.dims();
 
             if (inputShape.length - 1 > targetShape.length) {

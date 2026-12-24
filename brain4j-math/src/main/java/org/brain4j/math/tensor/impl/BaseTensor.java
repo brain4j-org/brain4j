@@ -289,7 +289,7 @@ public abstract class BaseTensor implements Tensor {
             return;
         }
 
-        for (int i = 0; i < this.shape()[dim]; i++) {
+        for (int i = 0; i < this.shape().dims()[dim]; i++) {
             index[dim] = i;
             setSliceRecursive(index, dim + 1, offset, sliceSize, input);
         }
@@ -307,8 +307,8 @@ public abstract class BaseTensor implements Tensor {
      * {@inheritDoc}
      */
     @Override
-    public int[] shape() {
-        return shape;
+    public Shape shape() {
+        return Shape.of(shape);
     }
 
     /**
@@ -685,7 +685,7 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor broadcastLike(Tensor other) {
-        return broadcast(other.shape());
+        return broadcast(other.shape().dims());
     }
     
     public Tensor unsqueeze(int dim) {
@@ -908,20 +908,20 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor concat(Tensor other) {
-        if (shape.length != other.shape().length) {
+        if (shape.length != other.shape().dims().length) {
             throw new IllegalArgumentException("Concatenation is only supported for tensors with the same number of dimensions.");
         }
 
         for (int i = 0; i < shape.length - 1; i++) {
 
-            if (shape[i] != other.shape()[i]) {
+            if (shape[i] != other.shape().dims()[i]) {
                 throw new IllegalArgumentException("Shapes must match on all dimensions except the last.");
             }
         }
 
         int rank = shape.length;
         int lastDim = shape[rank - 1];
-        int otherLastDim = other.shape()[rank - 1];
+        int otherLastDim = other.shape().dims()[rank - 1];
         int concatLastDim = lastDim + otherLastDim;
 
         int[] newShape = Arrays.copyOf(shape, rank);
@@ -950,7 +950,7 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor concat(Tensor other, int dimension) {
-        if (shape.length != other.shape().length) {
+        if (shape.length != other.shape().dims().length) {
             throw new IllegalArgumentException("Tensors must have the same rank.");
         }
 
@@ -964,14 +964,14 @@ public abstract class BaseTensor implements Tensor {
 
         for (int i = 0; i < rank; i++) {
 
-            if (i != dimension && shape[i] != other.shape()[i]) {
+            if (i != dimension && shape[i] != other.shape().dims()[i]) {
                 throw Commons.illegalArgument("Shapes must match in all dims except the concatenation one. " +
-                    "Current: %s, Other: %s", Arrays.toString(shape), Arrays.toString(other.shape()));
+                    "Current: %s, Other: %s", Arrays.toString(shape), Arrays.toString(other.shape().dims()));
             }
         }
 
         int[] newShape = Arrays.copyOf(shape, rank);
-        newShape[dimension] += other.shape()[dimension];
+        newShape[dimension] += other.shape().dims()[dimension];
 
         int blockSize = 1;
         int numBlocks = 1;
@@ -985,7 +985,7 @@ public abstract class BaseTensor implements Tensor {
         }
 
         int thisDim = shape[dimension];
-        int otherDim = other.shape()[dimension];
+        int otherDim = other.shape().dims()[dimension];
         float[] result = new float[numBlocks * (thisDim + otherDim) * blockSize];
 
         float[] a = this.data();
@@ -1360,7 +1360,7 @@ public abstract class BaseTensor implements Tensor {
     public Tensor rmsNormGrad(Tensor weight, double epsilon) {
         if (!usesGrad() && !weight.usesGrad()) {
             Tensor owned = copy();
-            int features = owned.shape()[owned.rank() - 1];
+            int features = owned.shape().dims()[owned.rank() - 1];
             Tensor rms = owned.times(owned).sum(-1, true).divide(features).add(epsilon).sqrt();
             return owned.divide(rms).mul(weight);
         }
