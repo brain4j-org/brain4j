@@ -1,6 +1,7 @@
 package org.brain4j.math.tensor;
 
 import java.util.Arrays;
+import java.util.Iterator;
 
 import org.brain4j.math.Copyable;
 import org.brain4j.math.Tensors;
@@ -10,7 +11,7 @@ import org.brain4j.math.commons.Commons;
  * Holds the dimension sizes of a tensor.
  * Use it to describe shapes when creating or reshaping tensors.
  */
-public class Shape implements Copyable<Shape> {
+public class Shape implements Copyable<Shape>, Iterable<Integer> {
 
     private final int[] dims;
 
@@ -186,5 +187,22 @@ public class Shape implements Copyable<Shape> {
     @Override
     public String toString() {
         return Arrays.toString(dims);
+    }
+
+    @Override
+    public Iterator<Integer> iterator() {
+        return new Iterator<>() {
+            int index = 0;
+
+            @Override
+            public boolean hasNext() {
+                return index < dims.length;
+            }
+
+            @Override
+            public Integer next() {
+                return dims[index++];
+            }
+        };
     }
 }
