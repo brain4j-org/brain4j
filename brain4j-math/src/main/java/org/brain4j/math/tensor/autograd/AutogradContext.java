@@ -1,6 +1,9 @@
 package org.brain4j.math.tensor.autograd;
 
+import java.util.Arrays;
+
 import org.brain4j.math.tensor.Tensor;
+import org.brain4j.math.tensor.impl.CpuTensor;
 
 /**
  * Tracks gradients and graph links for one tensor. Use it to accumulate
@@ -12,6 +15,7 @@ public class AutogradContext {
     private final boolean requiresGrad;
     private Tensor[] inputs;
     private Tensor grad;
+    private boolean gradientExposed;
     private Operation operation;
     private int expectedContributions = 0;
     private int receivedContributions = 0;
@@ -33,6 +37,7 @@ public class AutogradContext {
      */
     public void zeroGrad() {
         this.grad = null;
+        this.gradientExposed = false;
         this.receivedContributions = 0;
         this.expectedContributions = 0;
     }
@@ -83,6 +88,7 @@ public class AutogradContext {
      * @return gradient, or null if absent
      */
     public Tensor grad() {
+        gradientExposed = grad != null;
         return grad;
     }
 
@@ -96,7 +102,14 @@ public class AutogradContext {
             return;
         }
 
-        this.grad = grad == null ? gradOutput.copy() : grad.add(gradOutput.broadcastLike(grad));
+        if (grad == null) {
+            grad = gradOutput.copy();
+        } else if (canAccumulateInPlace(gradOutput)) {
+            grad.addHere(gradOutput);
+        } else {
+            grad = grad.add(gradOutput.broadcastLike(grad));
+            gradientExposed = false;
+        }
 
         receivedContributions++;
 
@@ -110,6 +123,7 @@ public class AutogradContext {
             return;
         }
 
+        gradientExposed = true;
         Tensor[] inputGrads = operation.backward(grad, owner, inputs);
 
         for (int i = 0; i < inputs.length; i++) {
@@ -122,6 +136,13 @@ public class AutogradContext {
             input.backward(inputGrads[i]);
         }
 
+    }
+
+    private boolean canAccumulateInPlace(Tensor contribution) {
+        // Preserve previously returned gradients and buffers passed to custom operations.
+        return !gradientExposed && grad instanceof CpuTensor && contribution instanceof CpuTensor
+            && !grad.usesGrad() && !contribution.usesGrad()
+            && Arrays.equals(grad.shape().dims(), contribution.shape().dims());
     }
 
     /**

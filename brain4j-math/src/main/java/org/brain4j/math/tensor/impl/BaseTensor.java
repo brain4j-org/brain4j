@@ -635,6 +635,10 @@ public abstract class BaseTensor implements Tensor {
 
         Tensor out = Tensors.zeros(targetShape);
 
+        if (out.elements() == 0 || expandSingleAxis(alignedSrcShape, targetShape, out.data())) {
+            return out;
+        }
+
         int total = out.elements();
         int[] srcCoords = new int[targetRank];
 
@@ -665,6 +669,48 @@ public abstract class BaseTensor implements Tensor {
         }
 
         return out;
+    }
+
+    private boolean expandSingleAxis(int[] source, int[] target, float[] result) {
+        int axis = -1;
+
+        for (int i = 0; i < source.length; i++) {
+            if (source[i] != target[i]) {
+                if (source[i] != 1 || axis != -1) {
+                    return false;
+                }
+
+                axis = i;
+            }
+        }
+
+        if (axis < 0 || (long) data.length * target[axis] != result.length
+            || !Arrays.equals(strides, Tensors.computeStrides(shape))) {
+            return false;
+        }
+
+        int block = 1;
+
+        for (int i = axis + 1; i < source.length; i++) {
+            block *= source[i];
+        }
+
+        int repeats = target[axis];
+        int offset = 0;
+
+        for (int start = 0; start < data.length; start += block) {
+            if (block == 1) {
+                Arrays.fill(result, offset, offset + repeats, data[start]);
+                offset += repeats;
+            } else {
+                for (int i = 0; i < repeats; i++) {
+                    System.arraycopy(data, start, result, offset, block);
+                    offset += block;
+                }
+            }
+        }
+
+        return true;
     }
 
     /**

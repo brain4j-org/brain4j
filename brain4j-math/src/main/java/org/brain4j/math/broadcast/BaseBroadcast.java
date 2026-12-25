@@ -223,6 +223,26 @@ public abstract class BaseBroadcast implements BroadcastOperation {
             return true;
         }
 
+        // Column scales in a batch of adjacency matrices repeat one row per graph.
+        if (shapeA.length == 3 && shapeB.length == 3 && shapeB[0] == shapeA[0]
+            && shapeB[1] == 1 && shapeB[2] == shapeA[2]) {
+            int width = shapeA[2];
+            int offset = 0;
+
+            for (int batch = 0; batch < shapeA[0]; batch++) {
+                int start = batch * width;
+
+                for (int row = 0; row < shapeA[1]; row++) {
+                    for (int col = 0; col < width; col++) {
+                        a[offset] = scalar(a[offset], b[start + col]);
+                        offset++;
+                    }
+                }
+            }
+
+            return true;
+        }
+
         // Attention masks repeat a complete trailing matrix across batches and heads.
         int first = 0;
 

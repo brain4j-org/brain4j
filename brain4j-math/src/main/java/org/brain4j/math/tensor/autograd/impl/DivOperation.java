@@ -28,6 +28,6 @@ public class DivOperation implements Operation {
         Tensor gradA = gradOutput.div(b);
         Tensor gradB = gradOutput.mul(a.div(b.mul(b)).mul(-1.0f));
 
-        return new Tensor[] { AddOperation.reduceTo(gradA, a), AddOperation.reduceTo(gradB, b) };
+        return new Tensor[] { AddOperation.reduceTo(gradA, a), AddOperation.reduceOperand(gradB, b) };
     }
 } 

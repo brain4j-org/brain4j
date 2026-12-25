@@ -35,7 +35,7 @@ public class TensorPowOperation implements Operation {
 
         return new Tensor[] {
             AddOperation.reduceTo(gradBase, inputs[0]),
-            AddOperation.reduceTo(gradExponent, inputs[1])
+            AddOperation.reduceOperand(gradExponent, inputs[1])
         };
     }
 }

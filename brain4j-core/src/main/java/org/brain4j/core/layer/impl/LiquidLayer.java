@@ -173,9 +173,11 @@ public class LiquidLayer extends Layer {
         var softplus = Activations.SOFTPLUS.function();
 
         Tensor h = Tensors.zeros(batch, hidden).withGrad();
+        Tensor unitStep = Tensors.zeros(batch, hidden).fill((float) (1.0 / config.solverSteps));
 
         if (input instanceof GpuTensor gpu) {
             h = h.to(gpu.device()).withGrad();
+            unitStep = unitStep.to(gpu.device());
         }
 
         List<Tensor> states = new ArrayList<>();
@@ -183,16 +185,13 @@ public class LiquidLayer extends Layer {
         for (int t = 0; t < timesteps; t++) {
             Tensor xt = input.slice(Range.all(), Range.point(t), Range.all()).squeeze(1);
 
-            Tensor tauAct = xt.matmul(wTau).add(bTau).activate(softplus);
-            Tensor tau = tauAct.add(fullLike(xt, batch, hidden, (float) config.tauMin));
-
+            Tensor tau = xt.matmul(wTau).add(bTau).activate(softplus).add((float) config.tauMin);
             Tensor proj = xt.matmul(wIn).add(bIn);
-
-            Tensor dtCol = deltas == null ? null
-                : deltas.slice(Range.all(), Range.point(t));
+            Tensor interval = deltas == null ? unitStep : unitStep.mul(deltas.slice(Range.all(), Range.point(t)));
+            Tensor step = interval.div(tau);
 
             for (int s = 0; s < config.solverSteps; s++) {
-                h = eulerStep(h, proj, tau, dtCol, batch, hidden, wRec, bRec, tanh);
+                h = eulerStep(h, proj, step, wRec, bRec, tanh);
             }
 
             if (config.returnSequences) {
@@ -207,32 +206,12 @@ public class LiquidLayer extends Layer {
         return new Tensor[] { h };
     }
 
-    private Tensor eulerStep(Tensor h, Tensor proj, Tensor tau, Tensor dtCol,
-                             int batch, int hidden, Tensor wRec, Tensor bRec,
-                             Activation tanh) {
-        Tensor numer = fullLike(h, batch, hidden, (float) (1.0 / config.solverSteps));
-
-        if (dtCol != null) {
-            numer = numer.mul(dtCol);
-        }
-
-        Tensor step = numer.withGrad().div(tau);
-
+    private Tensor eulerStep(Tensor h, Tensor proj, Tensor step, Tensor wRec, Tensor bRec, Activation tanh) {
         Tensor hProj = h.matmul(wRec).add(bRec);
         Tensor z = proj.add(hProj).activate(tanh);
         Tensor dh = z.sub(h);
 
         return h.add(step.mul(dh));
-    }
-
-    private static Tensor fullLike(Tensor ref, int batch, int hidden, float value) {
-        Tensor full = Tensors.zeros(batch, hidden);
-
-        if (ref instanceof GpuTensor gpu) {
-            full = full.to(gpu.device());
-        }
-
-        return full.add(value);
     }
 
     /**

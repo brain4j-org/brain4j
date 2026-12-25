@@ -24,7 +24,7 @@ public class SubOperation implements Operation {
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
         return new Tensor[] {
             AddOperation.reduceTo(gradOutput, inputs[0]),
-            AddOperation.reduceTo(gradOutput.mul(-1.0f), inputs[1])
+            AddOperation.reduceOperand(gradOutput.mul(-1.0f), inputs[1])
         };
     }
 } 

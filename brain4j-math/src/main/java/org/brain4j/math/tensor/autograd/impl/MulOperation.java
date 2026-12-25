@@ -28,6 +28,6 @@ public class MulOperation implements Operation {
         Tensor gradA = gradOutput.mul(b);
         Tensor gradB = gradOutput.mul(a);
 
-        return new Tensor[] { AddOperation.reduceTo(gradA, a), AddOperation.reduceTo(gradB, b) };
+        return new Tensor[] { AddOperation.reduceTo(gradA, a), AddOperation.reduceOperand(gradB, b) };
     }
 } 

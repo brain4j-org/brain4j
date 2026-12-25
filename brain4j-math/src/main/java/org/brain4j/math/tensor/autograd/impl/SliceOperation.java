@@ -11,6 +11,7 @@ import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.TensorKey;
 import org.brain4j.math.tensor.Usage;
 import org.brain4j.math.tensor.autograd.Operation;
+import org.brain4j.math.tensor.impl.CpuTensor;
 import org.brain4j.math.tensor.impl.GpuTensor;
 
 /**
@@ -34,7 +35,8 @@ public record SliceOperation(Range... ranges) implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].copy().slice(ranges);
+        Tensor source = inputs[0] instanceof CpuTensor cpu ? cpu.detach() : inputs[0].copy();
+        return source.slice(ranges);
     }
 
     /**
@@ -51,21 +53,8 @@ public record SliceOperation(Range... ranges) implements Operation {
         int[] inputShape = input.shape().dims();
 
         Tensor gradInput = Tensors.zeros(inputShape);
-        Range[] usedRanges = new Range[inputShape.length];
-
-        for (int d = 0; d < inputShape.length; d++) {
-            usedRanges[d] = (d < ranges.length) ? ranges[d] : null;
-        }
-
-        int[] expectedYShape = new int[inputShape.length];
-
-        for (int d = 0; d < inputShape.length; d++) {
-            int dim = inputShape[d];
-            Range used = usedRanges[d];
-            expectedYShape[d] = used != null ? used.size(dim) : dim;
-        }
-
-        gradOutput = gradOutput.reshape(expectedYShape);
+        Range[] usedRanges = usedRanges(inputShape);
+        gradOutput = gradOutput.reshape(expectedOutputShape(inputShape, usedRanges));
 
         int[] srcIndices = new int[inputShape.length];
         int[] dstIndices = new int[inputShape.length];

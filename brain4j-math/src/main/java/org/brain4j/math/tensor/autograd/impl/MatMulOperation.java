@@ -1,5 +1,7 @@
 package org.brain4j.math.tensor.autograd.impl;
 
+import java.util.Arrays;
+
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.Operation;
 import org.brain4j.math.tensor.impl.CpuTensor;
@@ -32,9 +34,18 @@ public class MatMulOperation implements Operation {
         Tensor aT = a.transpose();
         Tensor bT = b.transpose();
 
-        Tensor gradA = AddOperation.reduceTo(gradOutput.matmul(bT), a);
-        Tensor gradB = AddOperation.reduceTo(aT.matmul(gradOutput), b);
+        Tensor gradA = reduceProduct(gradOutput.matmul(bT), a);
+        Tensor gradB = reduceProduct(aT.matmul(gradOutput), b);
 
         return new Tensor[] { gradA, gradB };
+    }
+
+    private static Tensor reduceProduct(Tensor product, Tensor operand) {
+        if (product instanceof CpuTensor && !product.usesGrad()
+            && Arrays.equals(product.shape().dims(), operand.shape().dims())) {
+            return product;
+        }
+
+        return AddOperation.reduceTo(product, operand);
     }
 }
