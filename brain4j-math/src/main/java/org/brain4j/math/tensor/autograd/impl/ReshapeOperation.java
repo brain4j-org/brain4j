@@ -24,7 +24,7 @@ public record ReshapeOperation(int[] newShape) implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].reshape(newShape);
+        return inputs[0].copy().reshape(newShape);
     }
 
     /**

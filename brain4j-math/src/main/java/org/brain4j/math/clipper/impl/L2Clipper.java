@@ -29,7 +29,7 @@ public record L2Clipper(double scale) implements GradientClipper {
         if (norm > threshold) {
             float scaleFactor = (float) (threshold / norm);
 
-            grad.mul(scaleFactor);
+            grad.mulHere(scaleFactor);
         }
     }
 

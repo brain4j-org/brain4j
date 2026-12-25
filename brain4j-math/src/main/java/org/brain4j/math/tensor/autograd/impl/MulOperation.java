@@ -14,7 +14,7 @@ public class MulOperation implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].times(inputs[1]);
+        return inputs[0].copy().mulHere(inputs[1]);
     }
 
     /**
@@ -22,12 +22,12 @@ public class MulOperation implements Operation {
      */
     @Override
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
-        Tensor a = inputs[0];
-        Tensor b = inputs[1];
+        Tensor a = inputs[0].copy();
+        Tensor b = inputs[1].copy();
 
-        Tensor gradA = gradOutput.times(b);
-        Tensor gradB = gradOutput.times(a);
+        Tensor gradA = gradOutput.mul(b);
+        Tensor gradB = gradOutput.mul(a);
 
-        return new Tensor[] { gradA, gradB };
+        return new Tensor[] { AddOperation.reduceTo(gradA, a), AddOperation.reduceTo(gradB, b) };
     }
 } 

@@ -124,11 +124,11 @@ public class TensorTest {
     public void addTest() {
         Tensor A = Tensors.random(32, 32);
         Tensor B = Tensors.random(32, 32);
-        Tensor C = A.plus(B);
+        Tensor C = A.add(B);
 
         Tensor gpuA = A.to(device);
         Tensor gpuB = B.to(device);
-        Tensor gpuC = gpuA.plus(gpuB);
+        Tensor gpuC = gpuA.add(gpuB);
 
         assertArrayEquals(C.data(), gpuC.data(), 0.001f);
     }
@@ -137,11 +137,11 @@ public class TensorTest {
     public void subTest() {
         Tensor A = Tensors.random(32, 32);
         Tensor B = Tensors.random(32, 32);
-        Tensor C = A.minus(B);
+        Tensor C = A.sub(B);
 
         Tensor gpuA = A.to(device);
         Tensor gpuB = B.to(device);
-        Tensor gpuC = gpuA.minus(gpuB);
+        Tensor gpuC = gpuA.sub(gpuB);
 
         assertArrayEquals(C.data(), gpuC.data(), 0.001f);
     }
@@ -150,11 +150,11 @@ public class TensorTest {
     public void mulTest() {
         Tensor A = Tensors.random(32, 32);
         Tensor B = Tensors.random(32, 32);
-        Tensor C = A.times(B);
+        Tensor C = A.mul(B);
 
         Tensor gpuA = A.to(device);
         Tensor gpuB = B.to(device);
-        Tensor gpuC = gpuA.times(gpuB);
+        Tensor gpuC = gpuA.mul(gpuB);
 
         assertArrayEquals(C.data(), gpuC.data(), 0.001f);
     }
@@ -163,11 +163,11 @@ public class TensorTest {
     public void divTest() {
         Tensor A = Tensors.random(32, 32);
         Tensor B = Tensors.random(32, 32);
-        Tensor C = A.divide(B);
+        Tensor C = A.div(B);
 
         Tensor gpuA = A.to(device);
         Tensor gpuB = B.to(device);
-        Tensor gpuC = gpuA.divide(gpuB);
+        Tensor gpuC = gpuA.div(gpuB);
 
         assertArrayEquals(C.data(), gpuC.data(), 0.001f);
     }
@@ -261,7 +261,7 @@ public class TensorTest {
         );
 
         Tensor dP = dO.matmul(V_T);
-        Tensor PdP = P.times(dP);
+        Tensor PdP = P.mul(dP);
 
         assertArrayEquals(new int[]{2, 2}, PdP.shape().dims());
         assertEquals(2.1f, PdP.get(0, 0), 0.01f);

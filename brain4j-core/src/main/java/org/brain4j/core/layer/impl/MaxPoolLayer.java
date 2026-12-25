@@ -84,7 +84,7 @@ public class MaxPoolLayer extends Layer {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
-        return tensors(inputs[0].maxPoolGrad(config.stride, config.windowHeight, config.windowWidth));
+        return tensors(inputs[0].maxPool(config.stride, config.windowHeight, config.windowWidth));
     }
 
     /**

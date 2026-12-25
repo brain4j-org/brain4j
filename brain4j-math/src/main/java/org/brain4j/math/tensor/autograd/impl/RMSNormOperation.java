@@ -17,7 +17,7 @@ public record RMSNormOperation(double epsilon) implements Operation {
     @Override
     public Tensor compute(Tensor... inputs) {
         Tensor rms = rmsOf(inputs[0].copy());
-        return inputs[0].copy().divide(rms).times(inputs[1]);
+        return inputs[0].copy().div(rms).mul(inputs[1]);
     }
 
     /**
@@ -30,20 +30,20 @@ public record RMSNormOperation(double epsilon) implements Operation {
 
         Tensor go = gradOutput.copy();
         Tensor rms = rmsOf(x.copy());
-        Tensor xh = x.copy().divide(rms);
+        Tensor xh = x.copy().div(rms);
 
-        Tensor gradW = AddOperation.reduceTo(go.times(xh), w);
+        Tensor gradW = AddOperation.reduceTo(go.mul(xh), w);
 
         int features = x.shape().dims()[x.rank() - 1];
-        Tensor meanGoXh = go.times(xh).sum(-1, true).divide(features);
-        Tensor dx = go.minus(xh.times(meanGoXh)).times(w).divide(rms);
+        Tensor meanGoXh = go.mul(xh).sum(-1, true).div(features);
+        Tensor dx = go.sub(xh.mul(meanGoXh)).mul(w).div(rms);
 
         return new Tensor[] { dx, gradW };
     }
 
     private Tensor rmsOf(Tensor owned) {
         int features = owned.shape().dims()[owned.rank() - 1];
-        Tensor meanSq = owned.times(owned).sum(-1, true).divide(features);
+        Tensor meanSq = owned.mul(owned).sum(-1, true).div(features);
         return meanSq.add(epsilon).sqrt();
     }
 }

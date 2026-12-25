@@ -25,7 +25,7 @@ public record TransposeOperation(int dim1, int dim2) implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].transpose(dim1, dim2);
+        return inputs[0].copy().transpose(dim1, dim2);
     }
 
     /**

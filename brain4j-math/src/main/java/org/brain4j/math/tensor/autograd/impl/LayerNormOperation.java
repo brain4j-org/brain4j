@@ -25,7 +25,7 @@ public record LayerNormOperation(double epsilon) implements Operation {
     @Override
     public Tensor compute(Tensor... inputs) {
         Tensor normed = inputs[0].copy().layerNorm(epsilon);
-        return normed.times(inputs[1]).plus(inputs[2]);
+        return normed.mul(inputs[1]).add(inputs[2]);
     }
 
     /**
@@ -41,18 +41,18 @@ public record LayerNormOperation(double epsilon) implements Operation {
         Tensor go = gradOutput.copy();
         Tensor xx = x.copy();
 
-        Tensor mu = xx.sum(-1, true).divide(features);
-        Tensor xc = xx.minus(mu);
-        Tensor variance = xc.times(xc).sum(-1, true).divide(features);
+        Tensor mu = xx.sum(-1, true).div(features);
+        Tensor xc = xx.sub(mu);
+        Tensor variance = xc.mul(xc).sum(-1, true).div(features);
         Tensor std = variance.add(epsilon).sqrt();
-        Tensor xh = xc.divide(std);
+        Tensor xh = xc.div(std);
 
-        Tensor gradW = AddOperation.reduceTo(go.times(xh), w);
+        Tensor gradW = AddOperation.reduceTo(go.mul(xh), w);
         Tensor gradB = AddOperation.reduceTo(go.copy(), inputs[2]);
 
-        Tensor meanGo = go.sum(-1, true).divide(features);
-        Tensor meanGoXh = go.times(xh).sum(-1, true).divide(features);
-        Tensor dx = go.minus(meanGo).minus(xh.times(meanGoXh)).times(w).divide(std);
+        Tensor meanGo = go.sum(-1, true).div(features);
+        Tensor meanGoXh = go.mul(xh).sum(-1, true).div(features);
+        Tensor dx = go.sub(meanGo).sub(xh.mul(meanGoXh)).mul(w).div(std);
 
         return new Tensor[] { dx, gradW, gradB };
     }

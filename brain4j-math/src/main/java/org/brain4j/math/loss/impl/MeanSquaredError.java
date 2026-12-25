@@ -30,7 +30,7 @@ public class MeanSquaredError implements LossFunction {
      */
     @Override
     public Tensor delta(Tensor output, Tensor target, Tensor derivative) {
-        Tensor error = output.minus(target);
+        Tensor error = output.sub(target);
 
         if (derivative == null) {
             return error;

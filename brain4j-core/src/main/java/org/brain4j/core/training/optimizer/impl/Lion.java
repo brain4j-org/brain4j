@@ -62,11 +62,11 @@ public class Lion implements Optimizer {
      */
     @Override
     public Tensor step(Tensor weights, Tensor gradient, int samples) {
-        Tensor normalized = gradient.divide(samples);
+        Tensor normalized = gradient.div(samples);
         Tensor momentum = momentumFor(weights, normalized);
 
-        Tensor direction = momentum.times(config.beta1())
-                .add(normalized.times(1 - config.beta1()).broadcastLike(momentum))
+        Tensor direction = momentum.mul(config.beta1())
+                .add(normalized.mul(1 - config.beta1()).broadcastLike(momentum))
                 .sign();
 
         Tensor newMomentum = updateMomentum(momentum, normalized);
@@ -91,8 +91,8 @@ public class Lion implements Optimizer {
     }
 
     private Tensor updateMomentum(Tensor momentum, Tensor gradient) {
-        return momentum.times(config.beta2())
-                .add(gradient.times(1 - config.beta2()).broadcastLike(momentum));
+        return momentum.mul(config.beta2())
+                .add(gradient.mul(1 - config.beta2()).broadcastLike(momentum));
     }
 
     /**

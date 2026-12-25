@@ -38,7 +38,7 @@ public class AdamW extends Adam {
     @Override
     public Tensor step(Tensor weights, Tensor gradient, int samples) {
         Tensor adamValue = super.step(weights, gradient, samples);
-        Tensor weightDecayTerm = weights.times(learningRate * weightDecay);
+        Tensor weightDecayTerm = weights.mul(learningRate * weightDecay);
 
         return adamValue.add(weightDecayTerm);
     }

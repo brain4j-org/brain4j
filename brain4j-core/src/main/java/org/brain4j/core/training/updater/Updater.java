@@ -41,7 +41,7 @@ public abstract class Updater {
                 update = update.sum(0, false);
             }
 
-            weights.sub(update);
+            weights.subHere(update);
         }
     }
 
@@ -64,11 +64,11 @@ public abstract class Updater {
                 persistentStorage.put(weights, stored);
             } else {
                 // Reuse the buffer instead of leaking GPU memory.
-                stored.mul(0);
+                stored.mulHere(0);
             }
         }
 
-        stored.add(update);
+        stored.addHere(update);
         weightsUpdates.put(weights, stored);
     }
 

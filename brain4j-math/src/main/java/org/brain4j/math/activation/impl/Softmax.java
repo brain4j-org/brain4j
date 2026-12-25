@@ -66,9 +66,9 @@ public record Softmax(double temperature) implements Activation {
             return null;
         }
 
-        Tensor dot = gradOut.times(output).sum(-1, true);
+        Tensor dot = gradOut.mul(output).sum(-1, true);
 
-        return output.times(gradOut.minus(dot));
+        return output.mul(gradOut.sub(dot));
     }
 
     /**

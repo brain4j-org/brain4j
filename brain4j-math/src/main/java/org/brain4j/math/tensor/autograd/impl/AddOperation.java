@@ -16,7 +16,7 @@ public class AddOperation implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].plus(inputs[1]);
+        return inputs[0].copy().addHere(inputs[1]);
     }
 
     /**

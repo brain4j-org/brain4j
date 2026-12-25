@@ -14,7 +14,7 @@ public class MatMulOperation implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].matmul(inputs[1]);
+        return inputs[0].copy().matmul(inputs[1].copy());
     }
 
     /**
@@ -22,8 +22,8 @@ public class MatMulOperation implements Operation {
      */
     @Override
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
-        Tensor a = inputs[0];
-        Tensor b = inputs[1];
+        Tensor a = inputs[0].copy();
+        Tensor b = inputs[1].copy();
 
         Tensor aT = a.transpose();
         Tensor bT = b.transpose();

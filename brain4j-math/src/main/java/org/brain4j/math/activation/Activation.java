@@ -126,7 +126,7 @@ public interface Activation {
 
         Tensor derivative = Tensors.create(shape, resultData);
 
-        return gradOut == null ? derivative : gradOut.times(derivative);
+        return gradOut == null ? derivative : gradOut.mul(derivative);
     }
 
     private GpuTensor computeGpu(GpuTensor input, String suffix) {

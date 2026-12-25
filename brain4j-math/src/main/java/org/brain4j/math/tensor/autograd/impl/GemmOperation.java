@@ -30,7 +30,7 @@ public class GemmOperation implements Operation {
             return compute(input, weight.transpose(), add);
         }
 
-        return input.matmul(weight).plus(add);
+        return input.matmul(weight).add(add);
     }
 
     private boolean checkShape(Tensor a, Tensor b) {

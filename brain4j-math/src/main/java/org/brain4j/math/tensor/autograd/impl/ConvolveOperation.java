@@ -31,7 +31,7 @@ public record ConvolveOperation(int stride) implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].convolve(inputs[1], stride);
+        return inputs[0].copy().convolve(inputs[1].copy(), stride);
     }
 
     /**

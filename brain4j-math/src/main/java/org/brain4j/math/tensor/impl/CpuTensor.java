@@ -1,5 +1,8 @@
 package org.brain4j.math.tensor.impl;
 
+import org.brain4j.math.tensor.autograd.impl.MatMulOperation;
+import org.brain4j.math.tensor.autograd.impl.TransposeOperation;
+
 import java.util.Arrays;
 
 import org.brain4j.math.Tensors;
@@ -81,6 +84,8 @@ public class CpuTensor extends BaseTensor {
      */
     @Override
     public Tensor transpose(int dim1, int dim2) {
+        if (usesGrad()) return forward(new TransposeOperation(dim1, dim2));
+
         // Transpose into contiguous memory because SIMD requires contiguous data.
 
         if (matmulProvider instanceof NormalMatMulProvider) {
@@ -181,9 +186,9 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor add(Tensor other) {
+    public Tensor addHere(Tensor other) {
         if (!(other instanceof CpuTensor)) {
-            return add(other.to(null));
+            return addHere(other.to(null));
         }
 
         return TensorBroadcast.add(this, other);
@@ -193,7 +198,7 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor add(double value) {
+    public Tensor addHere(double value) {
         for (int i = 0; i < data.length; i++) {
             data[i] += (float) value;
         }
@@ -205,9 +210,9 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor sub(Tensor other) {
+    public Tensor subHere(Tensor other) {
         if (!(other instanceof CpuTensor)) {
-            return sub(other.to(null));
+            return subHere(other.to(null));
         }
 
         return TensorBroadcast.sub(this, other);
@@ -217,7 +222,7 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor sub(double value) {
+    public Tensor subHere(double value) {
         for (int i = 0; i < data.length; i++) {
             data[i] -= (float) value;
         }
@@ -229,9 +234,9 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor mul(Tensor other) {
+    public Tensor mulHere(Tensor other) {
         if (!(other instanceof CpuTensor)) {
-            return mul(other.to(null));
+            return mulHere(other.to(null));
         }
 
         return TensorBroadcast.mul(this, other);
@@ -241,7 +246,7 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor mul(double value) {
+    public Tensor mulHere(double value) {
         for (int i = 0; i < data.length; i++) {
             data[i] *= (float) value;
         }
@@ -253,9 +258,9 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor div(Tensor other) {
+    public Tensor divHere(Tensor other) {
         if (!(other instanceof CpuTensor)) {
-            return div(other.to(null));
+            return divHere(other.to(null));
         }
 
         return TensorBroadcast.div(this, other);
@@ -265,7 +270,7 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor div(double value) {
+    public Tensor divHere(double value) {
         for (int i = 0; i < data.length; i++) {
             data[i] /= (float) value;
         }
@@ -277,9 +282,9 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor pow(Tensor other) {
+    public Tensor powHere(Tensor other) {
         if (!(other instanceof CpuTensor)) {
-            return pow(other.to(null));
+            return powHere(other.to(null));
         }
         
         return TensorBroadcast.pow(this, other);
@@ -289,7 +294,7 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor pow(double value) {
+    public Tensor powHere(double value) {
         for (int i = 0; i < data.length; i++) {
             data[i] = (float) Math.pow(data[i], value);
         }
@@ -301,7 +306,7 @@ public class CpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor sqrt() {
+    public Tensor sqrtHere() {
         for (int i = 0; i < data.length; i++) {
             data[i] = (float) Math.sqrt(data[i]);
         }
@@ -314,6 +319,10 @@ public class CpuTensor extends BaseTensor {
      */
     @Override
     public Tensor matmul(Tensor other) {
+        if (usesGrad() || other.usesGrad()) {
+            return forward(new MatMulOperation(), other);
+        }
+
         int[] shapeA = this.shape;
         int[] shapeB = other.shape().dims();
 

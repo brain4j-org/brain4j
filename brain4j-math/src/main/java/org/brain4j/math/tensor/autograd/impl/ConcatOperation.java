@@ -20,10 +20,10 @@ public record ConcatOperation(int dimension) implements Operation {
     @Override
     public Tensor compute(Tensor... inputs) {
         if (dimension == -1) {
-            return inputs[0].concat(inputs[1]);
+            return inputs[0].copy().concat(inputs[1].copy());
         }
 
-        return inputs[0].concat(inputs[1], dimension);
+        return inputs[0].copy().concat(inputs[1].copy(), dimension);
     }
 
     /**

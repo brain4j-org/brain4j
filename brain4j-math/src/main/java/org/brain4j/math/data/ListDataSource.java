@@ -142,7 +142,7 @@ public class ListDataSource implements Cloneable, Iterable<Sample> {
             Tensor stdTensor = Tensors.vector(stds);
 
             for (Tensor tensor : tensors) {
-                tensor.sub(meanTensor).div(stdTensor);
+                tensor.subHere(meanTensor).divHere(stdTensor);
             }
         }
 

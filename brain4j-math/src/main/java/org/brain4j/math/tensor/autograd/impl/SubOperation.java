@@ -14,7 +14,7 @@ public class SubOperation implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].minus(inputs[1]);
+        return inputs[0].copy().subHere(inputs[1]);
     }
 
     /**
@@ -23,8 +23,8 @@ public class SubOperation implements Operation {
     @Override
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
         return new Tensor[] {
-            gradOutput.copy(),
-            gradOutput.times(-1.0f)
+            AddOperation.reduceTo(gradOutput, inputs[0]),
+            AddOperation.reduceTo(gradOutput.mul(-1.0f), inputs[1])
         };
     }
 } 

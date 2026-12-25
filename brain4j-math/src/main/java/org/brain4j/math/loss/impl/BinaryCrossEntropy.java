@@ -44,7 +44,7 @@ public record BinaryCrossEntropy(Tensor classWeights) implements LossFunction {
      */
     @Override
     public Tensor delta(Tensor output, Tensor target, Tensor derivative) {
-        Tensor error = output.minus(target);
+        Tensor error = output.sub(target);
 
         if (classWeights == null) {
             return error;
@@ -53,10 +53,10 @@ public record BinaryCrossEntropy(Tensor classWeights) implements LossFunction {
         float w0 = classWeights.get(0);
         float w1 = classWeights.get(1);
 
-        Tensor oneMinusTarget = target.mul(-1).plus(1);
-        Tensor weightOne = target.times(w1);
-        Tensor weightZero = oneMinusTarget.times(w0);
-        Tensor W = weightOne.plus(weightZero);
+        Tensor oneMinusTarget = target.mul(-1).add(1);
+        Tensor weightOne = target.mul(w1);
+        Tensor weightZero = oneMinusTarget.mul(w0);
+        Tensor W = weightOne.add(weightZero);
 
         return error.mul(W);
     }

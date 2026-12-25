@@ -34,7 +34,7 @@ public record SliceOperation(Range... ranges) implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].slice(ranges);
+        return inputs[0].copy().slice(ranges);
     }
 
     /**

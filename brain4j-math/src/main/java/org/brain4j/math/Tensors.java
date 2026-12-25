@@ -352,35 +352,6 @@ public class Tensors {
     }
 
     /**
-     * Concatenates tensors along the last dimension while preserving
-     * gradient propagation semantics and autograd context.
-     *
-     * @param tensors tensors to concatenate
-     * @return the concatenated tensor with gradient support
-     */
-    public static Tensor concatGrad(List<Tensor> tensors) {
-        return concatGrad(tensors, -1);
-    }
-
-    /**
-     * Concatenates tensors along a given dimension while preserving
-     * gradient propagation semantics and autograd context.
-     *
-     * @param tensors tensors to concatenate
-     * @param dim concatenation dimension
-     * @return the concatenated tensor with gradient support
-     */
-    public static Tensor concatGrad(List<Tensor> tensors, int dim) {
-        Tensor base = tensors.getFirst();
-
-        for (int i = 1; i < tensors.size(); i++) {
-            base = base.concatGrad(tensors.get(i), dim);
-        }
-
-        return base;
-    }
-
-    /**
      * Generates a matrix with approximately orthonormal columns using
      * the Gram–Schmidt process.
      *
@@ -403,11 +374,11 @@ public class Tensors {
 
             for (Tensor qj : Q) {
                 Tensor dot = qj.transpose().matmul(ai); // [1, 1]
-                ui = ui.minus(qj.times(dot.get(0, 0)));
+                ui = ui.sub(qj.mul(dot.get(0, 0)));
             }
 
-            double norm = Math.sqrt(ui.copy().pow(2).sum());
-            Tensor qi = ui.divide(norm);
+            double norm = Math.sqrt(ui.copy().pow(2).sum().get());
+            Tensor qi = ui.div(norm);
 
             Q.add(qi);
         }

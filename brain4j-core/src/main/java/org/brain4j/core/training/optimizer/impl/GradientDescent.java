@@ -20,6 +20,6 @@ public record GradientDescent(double learningRate) implements Optimizer {
      */
     @Override
     public Tensor step(Tensor weights, Tensor gradient, int samples) {
-        return gradient.divide(samples).mul(learningRate);
+        return gradient.div(samples).mul(learningRate);
     }
 }

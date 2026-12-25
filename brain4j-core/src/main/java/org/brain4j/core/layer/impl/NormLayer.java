@@ -87,7 +87,7 @@ public class NormLayer extends Layer {
         Tensor w = param("weights");
         Tensor b = param("bias");
 
-        Tensor result = first.layerNormGrad(w, b, config.epsilon);
+        Tensor result = first.layerNorm(w, b, config.epsilon);
 
         return new Tensor[] { result };
     }

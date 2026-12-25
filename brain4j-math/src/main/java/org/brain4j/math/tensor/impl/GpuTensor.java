@@ -1,5 +1,15 @@
 package org.brain4j.math.tensor.impl;
 
+import org.brain4j.math.tensor.autograd.impl.BroadcastOperation;
+import org.brain4j.math.tensor.autograd.impl.ConcatOperation;
+import org.brain4j.math.tensor.autograd.impl.ConvolveOperation;
+import org.brain4j.math.tensor.autograd.impl.MatMulOperation;
+import org.brain4j.math.tensor.autograd.impl.ReshapeOperation;
+import org.brain4j.math.tensor.autograd.impl.SliceOperation;
+import org.brain4j.math.tensor.autograd.impl.SoftmaxOperation;
+import org.brain4j.math.tensor.autograd.impl.SumOperation;
+import org.brain4j.math.tensor.autograd.impl.TransposeOperation;
+
 import java.util.Arrays;
 
 import org.silicon.api.backend.BackendType;
@@ -542,6 +552,8 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor transpose(int dim1, int dim2) {
+        if (usesGrad()) return forward(new TransposeOperation(dim1, dim2));
+
         int rank = shape.length;
 
         if (rank == 1) {
@@ -566,7 +578,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor add(Tensor other) {
+    public Tensor addHere(Tensor other) {
         return launchElementaryKernel("add_op", other);
     }
 
@@ -574,7 +586,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor add(double value) {
+    public Tensor addHere(double value) {
         return launchScalarKernel("add_scalar", (float) value);
     }
 
@@ -582,7 +594,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor sub(Tensor other) {
+    public Tensor subHere(Tensor other) {
         return launchElementaryKernel("sub_op", other);
     }
 
@@ -590,7 +602,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor sub(double value) {
+    public Tensor subHere(double value) {
         return launchScalarKernel("sub_scalar", (float) value);
     }
 
@@ -598,7 +610,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor mul(Tensor other) {
+    public Tensor mulHere(Tensor other) {
         return launchElementaryKernel("mul_op", other);
     }
 
@@ -606,7 +618,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor mul(double value) {
+    public Tensor mulHere(double value) {
         return launchScalarKernel("mul_scalar", (float) value);
     }
 
@@ -614,7 +626,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor div(Tensor other) {
+    public Tensor divHere(Tensor other) {
         return launchElementaryKernel("div_op", other);
     }
 
@@ -622,7 +634,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor div(double value) {
+    public Tensor divHere(double value) {
         return launchScalarKernel("div_scalar", (float) value);
     }
 
@@ -630,7 +642,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor pow(Tensor other) {
+    public Tensor powHere(Tensor other) {
         return launchElementaryKernel("pow_op", other);
     }
 
@@ -638,7 +650,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor pow(double value) {
+    public Tensor powHere(double value) {
         return launchScalarKernel("pow_scalar", (float) value);
     }
 
@@ -646,7 +658,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor sqrt() {
+    public Tensor sqrtHere() {
         try (GpuContext.QueueHandle qh = GpuContext.getOrCreateQueue(device)) {
             int workSize = Math.max(1, size);
 
@@ -675,6 +687,10 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor matmul(Tensor other) {
+        if (usesGrad() || other.usesGrad()) {
+            return forward(new MatMulOperation(), other);
+        }
+
         if (!(other instanceof GpuTensor B)) {
             return matmul(other.to(device));
         }
@@ -847,6 +863,9 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor sum(int dim, boolean keepDim) {
+        if (usesGrad()) {
+            return forward(new SumOperation(dim, keepDim));
+        }
         dim = Commons.mod(dim, shape.length);
 
         if (dim < 0 || dim >= shape.length) {
@@ -895,6 +914,8 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor reshape(int... newShape) {
+        if (usesGrad()) return forward(new ReshapeOperation(newShape));
+
         int newSize = Tensors.computeSize(newShape);
 
         if (newSize != size) {
@@ -915,6 +936,8 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor concat(Tensor other) {
+        if (usesGrad() || other.usesGrad()) return forward(new ConcatOperation(-1), other);
+
         if (!(other instanceof GpuTensor)) {
             other = other.to(device);
         }
@@ -971,6 +994,8 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor concat(Tensor other, int dimension) {
+        if (usesGrad() || other.usesGrad()) return forward(new ConcatOperation(dimension), other);
+
         if (!(other instanceof GpuTensor)) {
             other = other.to(device);
         }
@@ -1045,6 +1070,8 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor slice(Range... ranges) {
+        if (usesGrad()) return forward(new SliceOperation(ranges));
+
         if (ranges.length > shape.length) {
             throw new IllegalArgumentException("Too many ranges specified");
         }
@@ -1105,7 +1132,7 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
-    public Tensor layerNorm(double epsilon) {
+    public Tensor layerNormHere(double epsilon) {
         int rank = shape.length;
         int featuresSize = shape[rank - 1];
         int batchSize = 1;
@@ -1172,6 +1199,8 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor softmax(double temperature) {
+        if (usesGrad()) return forward(new SoftmaxOperation(temperature));
+
         GpuTensor result = new GpuTensor(device, shape);
 
         int rank = shape.length;
@@ -1238,6 +1267,8 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor convolve(Tensor other, int stride) {
+        if (usesGrad() || other.usesGrad()) return forward(new ConvolveOperation(stride), other);
+
         if (stride <= 0) {
             throw Commons.illegalArgument("Stride must be > 0. Got: %s", stride);
         }
@@ -1340,6 +1371,8 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor broadcast(int[] targetShape) {
+        if (usesGrad()) return forward(new BroadcastOperation(targetShape.clone()));
+
         if (Arrays.equals(shape, targetShape)) {
             return this;
         }

@@ -66,7 +66,7 @@ public class Adam implements Optimizer {
      */
     @Override
     public Tensor step(Tensor weights, Tensor gradient, int samples) {
-        Tensor normalized = gradient.divide(samples);
+        Tensor normalized = gradient.div(samples);
         Tensor first = firstMomentum.get(weights);
         Tensor second = secondMomentum.get(weights);
 
@@ -81,16 +81,16 @@ public class Adam implements Optimizer {
             }
         }
 
-        Tensor gradSquared = normalized.times(normalized);
+        Tensor gradSquared = normalized.mul(normalized);
 
-        first.mul(config.beta1());
-        second.mul(config.beta2());
+        first.mulHere(config.beta1());
+        second.mulHere(config.beta2());
 
-        Tensor gradBeta1 = normalized.times(1 - config.beta1());
-        Tensor gradBeta2 = gradSquared.times(1 - config.beta2());
+        Tensor gradBeta1 = normalized.mul(1 - config.beta1());
+        Tensor gradBeta2 = gradSquared.mul(1 - config.beta2());
 
-        first.add(gradBeta1.broadcastLike(first));
-        second.add(gradBeta2.broadcastLike(second));
+        first.addHere(gradBeta1.broadcastLike(first));
+        second.addHere(gradBeta2.broadcastLike(second));
 
         firstMomentum.put(weights, first);
         secondMomentum.put(weights, second);
@@ -98,8 +98,8 @@ public class Adam implements Optimizer {
         double biasCorrection1 = 1 - beta1Timestep;
         double biasCorrection2 = 1 - beta2Timestep;
 
-        Tensor mHat = first.divide(biasCorrection1);
-        Tensor vHat = second.divide(biasCorrection2);
+        Tensor mHat = first.div(biasCorrection1);
+        Tensor vHat = second.div(biasCorrection2);
 
         return mHat.div(vHat.sqrt().add(config.epsilon())).mul(learningRate);
     }

@@ -81,7 +81,7 @@ public class RMSNormLayer extends Layer {
         Tensor input = inputs[0];
         Tensor weights = param("weights");
 
-        Tensor norm = input.rmsNormGrad(weights, config.epsilon);
+        Tensor norm = input.rmsNorm(weights, config.epsilon);
 
         return tensors(norm);
     }

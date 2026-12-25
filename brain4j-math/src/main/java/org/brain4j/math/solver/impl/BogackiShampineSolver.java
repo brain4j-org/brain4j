@@ -46,7 +46,7 @@ public class BogackiShampineSolver implements NumericalSolver {
         Tensor deltaTimestep, Tensor tauT, Tensor projInput,
         Tensor hidden, Function<Tensor, Tensor> hiddenFunction
     ) {
-        Tensor alpha = deltaTimestep.broadcastLike(tauT).divGrad(tauT);
+        Tensor alpha = deltaTimestep.broadcastLike(tauT).div(tauT);
 
         Tensor k1;
         Tensor cached = cachedK1.get();
@@ -57,13 +57,13 @@ public class BogackiShampineSolver implements NumericalSolver {
             k1 = computeF(hidden, projInput, hiddenFunction);
         }
 
-        Tensor k2 = computeF(hidden.addGrad(alpha.times(k1).times(A21)), projInput, hiddenFunction);
+        Tensor k2 = computeF(hidden.add(alpha.mul(k1).mul(A21)), projInput, hiddenFunction);
 
-        Tensor k3 = computeF(hidden.addGrad(alpha.times(k2).times(A32)), projInput, hiddenFunction);
+        Tensor k3 = computeF(hidden.add(alpha.mul(k2).mul(A32)), projInput, hiddenFunction);
 
-        Tensor increment = k1.times(B1).addGrad(k2.times(B2)).addGrad(k3.times(B3));
+        Tensor increment = k1.mul(B1).add(k2.mul(B2)).add(k3.mul(B3));
 
-        Tensor nextHidden = hidden.addGrad(alpha.times(increment));
+        Tensor nextHidden = hidden.add(alpha.mul(increment));
 
         // FSAL reuses k4 as the next step k1.
         cachedK1.set(computeF(nextHidden, projInput, hiddenFunction));
@@ -80,7 +80,7 @@ public class BogackiShampineSolver implements NumericalSolver {
         Tensor hidden, Function<Tensor, Tensor> hiddenFunction,
         float tolerance
     ) {
-        Tensor alpha = deltaTimestep.broadcastLike(tauT).divGrad(tauT);
+        Tensor alpha = deltaTimestep.broadcastLike(tauT).div(tauT);
 
         Tensor k1;
         Tensor cached = cachedK1.get();
@@ -91,19 +91,19 @@ public class BogackiShampineSolver implements NumericalSolver {
             k1 = computeF(hidden, projInput, hiddenFunction);
         }
 
-        Tensor k2 = computeF(hidden.addGrad(alpha.times(k1).times(A21)), projInput, hiddenFunction);
+        Tensor k2 = computeF(hidden.add(alpha.mul(k1).mul(A21)), projInput, hiddenFunction);
 
-        Tensor k3 = computeF(hidden.addGrad(alpha.times(k2).times(A32)), projInput, hiddenFunction);
+        Tensor k3 = computeF(hidden.add(alpha.mul(k2).mul(A32)), projInput, hiddenFunction);
 
-        Tensor increment = k1.times(B1).addGrad(k2.times(B2)).addGrad(k3.times(B3));
+        Tensor increment = k1.mul(B1).add(k2.mul(B2)).add(k3.mul(B3));
 
-        Tensor nextHidden = hidden.addGrad(alpha.times(increment));
+        Tensor nextHidden = hidden.add(alpha.mul(increment));
 
         Tensor k4 = computeF(nextHidden, projInput, hiddenFunction);
 
-        Tensor errorEstimate = k1.times(E1).addGrad(k2.times(E2)).addGrad(k3.times(E3)).addGrad(k4.times(E4));
+        Tensor errorEstimate = k1.mul(E1).add(k2.mul(E2)).add(k3.mul(E3)).add(k4.mul(E4));
 
-        Tensor scaledError = alpha.times(errorEstimate);
+        Tensor scaledError = alpha.mul(errorEstimate);
 
         // TODO: create a Tensor#maxAbs function
         float errorNorm = computeErrorNorm(scaledError);
@@ -118,7 +118,7 @@ public class BogackiShampineSolver implements NumericalSolver {
 
         scale = Math.clamp(scale, MIN_SCALE, MAX_SCALE);
 
-        Tensor nextDeltaT = deltaTimestep.times(scale);
+        Tensor nextDeltaT = deltaTimestep.mul(scale);
 
         if (errorNorm <= tolerance) {
             cachedK1.set(k4);
@@ -146,9 +146,9 @@ public class BogackiShampineSolver implements NumericalSolver {
 
     private Tensor computeF(Tensor h, Tensor projInput, Function<Tensor, Tensor> hiddenFunction) {
         Tensor projHidden = hiddenFunction.apply(h);
-        Tensor z = projInput.addGrad(projHidden).tanh();
+        Tensor z = projInput.add(projHidden).tanh();
 
-        return z.subGrad(h);
+        return z.sub(h);
     }
 
     /**
