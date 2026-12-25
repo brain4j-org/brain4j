@@ -1,5 +1,6 @@
 package org.brain4j.core.training.updater;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -7,6 +8,7 @@ import org.brain4j.core.training.updater.impl.NormalUpdater;
 import org.brain4j.core.training.updater.impl.StochasticUpdater;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.tensor.Tensor;
+import org.brain4j.math.tensor.impl.CpuTensor;
 import org.brain4j.math.tensor.impl.GpuTensor;
 
 /**
@@ -41,7 +43,13 @@ public abstract class Updater {
                 update = update.sum(0, false);
             }
 
-            weights.subHere(update);
+            if (weights instanceof CpuTensor cpu && cpu.transposed() && update instanceof CpuTensor delta
+                && Arrays.equals(weights.shape().dims(), update.shape().dims())) {
+                // Apply the step in storage order so the next projection can reuse the same buffer.
+                cpu.detach().transpose().subHere(delta.detach().transpose());
+            } else {
+                weights.subHere(update);
+            }
         }
     }
 

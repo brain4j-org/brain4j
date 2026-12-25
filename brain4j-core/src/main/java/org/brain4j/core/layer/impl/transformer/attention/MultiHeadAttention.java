@@ -22,7 +22,12 @@ public class MultiHeadAttention extends Layer {
     protected Config config;
 
     /**
-     * Holds embedding width, head count and bias flags.
+     * Configures the attention projections.
+     *
+     * @param embedDim embedding width, divisible by the number of heads
+     * @param heads positive number of parallel attention heads
+     * @param qkvBias whether to add a bias to the combined query, key and value projection
+     * @param outBias whether to add a bias to the output projection
      */
     public record Config(int embedDim, int heads, boolean qkvBias, boolean outBias) {
         /**
@@ -72,8 +77,8 @@ public class MultiHeadAttention extends Layer {
             throw Commons.illegalArgument("Expected embedding dim %s but got %s", config.embedDim, inputShape.last());
         }
 
-        registerParam("weights", Tensors.zeros(config.embedDim, 3 * config.embedDim));
-        registerParam("out_proj", Tensors.zeros(config.embedDim, config.embedDim));
+        registerParam("weights", projectionWeights(config.embedDim, 3 * config.embedDim));
+        registerParam("out_proj", projectionWeights(config.embedDim, config.embedDim));
 
         if (config.qkvBias) {
             registerParam("bias", Tensors.zeros(3 * config.embedDim));

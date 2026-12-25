@@ -1,12 +1,12 @@
 package org.brain4j.math.tensor.autograd.impl;
 
 import org.brain4j.math.activation.Activation;
+import org.brain4j.math.activation.impl.Softmax;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.Operation;
 
 /**
- * Applies an activation function with autograd. Use it to record element-wise
- * non-linearities in the computation graph.
+ * Records an activation as a single operation in the computation graph.
  *
  * @param activation activation function
  */
@@ -25,6 +25,11 @@ public record ActivationOperation(Activation activation) implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
+        // Tensor.softmax would otherwise register a second edge to the same logits.
+        if (activation instanceof Softmax softmax) {
+            return new SoftmaxOperation(softmax.temperature()).compute(inputs);
+        }
+
         return activation.activate(inputs[0]);
     }
 

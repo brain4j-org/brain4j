@@ -1,5 +1,8 @@
 package org.brain4j.core.layer.impl;
 
+import java.util.List;
+import java.util.random.RandomGenerator;
+
 import org.brain4j.core.layer.Layer;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.activation.Activation;
@@ -9,17 +12,9 @@ import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.impl.GpuTensor;
 
-import java.util.List;
-import java.util.random.RandomGenerator;
-
 /**
- * Aggregates neighboring node features with a normalized graph convolution.
- * Accepts features {@code [batch, nodes, features]} and adjacency matrices
- * {@code [batch, nodes, nodes]}, and returns the projected features followed
- * by the unchanged adjacency tensor.
- * <p>
- * Adds self-loops and applies symmetric degree normalization before projecting
- * the features with learnable weights, bias and an activation function.
+ * Projects node features after adding self-loops and applying symmetric degree normalization.
+ * Returns the projected features followed by the unchanged adjacency tensor.
  */
 public class GraphConvLayer extends Layer {
 
@@ -67,7 +62,7 @@ public class GraphConvLayer extends Layer {
     public void build(List<Shape> inputShapes) {
         var inputShape = inputShapes.getFirst();
 
-        var weights = Tensors.zeros(inputShape.last(), config.outDimension);
+        var weights = projectionWeights(inputShape.last(), config.outDimension);
         var bias = Tensors.zeros(config.outDimension);
 
         registerParam("weights", weights);
@@ -89,7 +84,6 @@ public class GraphConvLayer extends Layer {
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 2, 2);
 
-        // Inputs are composed by the features (nodes) and the connections (adjacency)
         var features = inputShapes.get(0);
         var adjacency = inputShapes.get(1);
 
@@ -123,7 +117,6 @@ public class GraphConvLayer extends Layer {
             throw new IllegalArgumentException("GraphConvLayer: adjacency must match the feature batch and nodes and be square");
         }
 
-        // Add a connection between each node and itself
         Tensor identity = Tensors.eye(adjacency.shapeAt(1));
 
         if (adjacency instanceof GpuTensor gpu) {
@@ -132,8 +125,7 @@ public class GraphConvLayer extends Layer {
 
         Tensor adjusted = adjacency.add(identity);
 
-        // Calculate the degree of each node by summing every value for each row
-        Tensor degrees = adjusted.sum(2, false); // [batch, nodes]
+        Tensor degrees = adjusted.sum(2, false);
 
         for (float degree : degrees.data()) {
             if (!Float.isFinite(degree) || degree <= 0) {
@@ -144,9 +136,9 @@ public class GraphConvLayer extends Layer {
         int batch = adjacency.shapeAt(0);
         int nodes = adjacency.shapeAt(1);
 
-        Tensor inverse = degrees.pow(-0.5); // Normalization: 1/sqrt(d)
+        Tensor inverse = degrees.pow(-0.5);
 
-        // We don't need to create the diagonal matrix, broadcasting handles it
+        // Broadcast both factors of D^(-1/2) to avoid constructing diagonal matrices.
         Tensor rowScale = inverse.reshape(batch, nodes, 1);
         Tensor columnScale = inverse.reshape(batch, 1, nodes);
         Tensor normalized = adjusted.mul(rowScale).mul(columnScale);

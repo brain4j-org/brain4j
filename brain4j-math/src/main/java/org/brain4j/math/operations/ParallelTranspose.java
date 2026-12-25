@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.RecursiveAction;
+import java.util.stream.IntStream;
 
 import org.brain4j.math.tensor.impl.BaseTensor;
 
@@ -11,10 +12,59 @@ import static org.brain4j.math.Tensors.PARALLELISM;
 import static org.brain4j.math.Tensors.SPLIT_COMPLEXITY_THRESHOLD;
 
 /**
- * Transposes tensors in parallel over the outer dimension. Use it to swap two
- * axes without blocking the common pool.
+ * Transposes tensors in parallel by partitioning the outer destination axis.
  */
 public class ParallelTranspose extends RecursiveAction {
+
+    private static final int TILE_ROWS = 32;
+    private static final int TILE_COLS = 64;
+
+    /**
+     * Transposes the last two axes of a contiguous batch of matrices.
+     *
+     * @param b contiguous row-major input containing whole matrices
+     * @param n rows per matrix, positive for nonempty input
+     * @param p columns per matrix, positive for nonempty input
+     * @return the transposed matrices in row-major order
+     */
+    public static float[] transposeMatrices(float[] b, int n, int p) {
+        int elements = b.length;
+
+        if (elements == 0) {
+            return new float[0];
+        }
+
+        float[] bt = new float[elements];
+        int tiles = Math.ceilDiv(p, TILE_COLS);
+        int matrices = elements / (n * p);
+
+        // Pack each physical matrix once, even when several output batches share it.
+        IntStream blocks = IntStream.range(0, matrices * tiles);
+
+        if (elements >= 256 * 256) {
+            blocks = blocks.parallel();
+        }
+
+        blocks.forEach(index -> {
+            int base = index / tiles * n * p;
+            int first = index % tiles * TILE_COLS;
+            int last = Math.min(first + TILE_COLS, p);
+
+            for (int k = 0; k < n; k += TILE_ROWS) {
+                int limit = Math.min(k + TILE_ROWS, n);
+
+                for (int j = first; j < last; j++) {
+                    int dst = base + j * n;
+
+                    for (int t = k; t < limit; t++) {
+                        bt[dst + t] = b[base + t * p + j];
+                    }
+                }
+            }
+        });
+
+        return bt;
+    }
 
     /**
      * Carries source and destination buffers plus strides for a transpose.
@@ -34,11 +84,11 @@ public class ParallelTranspose extends RecursiveAction {
         int[] dstStride,
         int[] destToSrc
     ) { }
-    
+
     private static boolean isOverSplitThreshold(int work) {
         return work > SPLIT_COMPLEXITY_THRESHOLD;
     }
-    
+
     private final TransposeParameters parameters;
     private final int start;
     private final int end;
@@ -53,7 +103,7 @@ public class ParallelTranspose extends RecursiveAction {
     public ParallelTranspose(TransposeParameters parameters, int start, int end) {
         this.parameters = parameters;
         this.start = start;
-        this.end  = end;
+        this.end = end;
     }
 
     /**
@@ -75,7 +125,6 @@ public class ParallelTranspose extends RecursiveAction {
                 int dOffset = i * parameters.dstStride[0];
                 copyRecursive(1, sOffset, dOffset);
             }
-
         }
     }
 
@@ -99,7 +148,6 @@ public class ParallelTranspose extends RecursiveAction {
             s += sStride;
             d += dStride;
         }
-
     }
 
     /**
@@ -141,7 +189,6 @@ public class ParallelTranspose extends RecursiveAction {
             if (startIndex < endIndex) {
                 actions.add(new ParallelTranspose(params, startIndex, endIndex));
             }
-
         }
 
         ForkJoinTask.invokeAll(actions);

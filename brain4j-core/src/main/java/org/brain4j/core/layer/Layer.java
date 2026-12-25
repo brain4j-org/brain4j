@@ -9,6 +9,7 @@ import org.brain4j.core.model.ModelBlock;
 import org.brain4j.core.training.optimizer.Optimizer;
 import org.brain4j.core.training.updater.Updater;
 import org.brain4j.math.Copyable;
+import org.brain4j.math.Tensors;
 import org.brain4j.math.activation.Activation;
 import org.brain4j.math.activation.impl.Linear;
 import org.brain4j.math.clipper.GradientClipper;
@@ -16,8 +17,10 @@ import org.brain4j.math.clipper.impl.HardClipper;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.gpu.device.Device;
+import org.brain4j.math.gpu.device.DeviceUtils;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
+import org.brain4j.math.tensor.impl.CpuTensor;
 import org.brain4j.math.tensor.impl.GpuTensor;
 import org.brain4j.math.weightsinit.WeightInit;
 
@@ -34,6 +37,9 @@ public abstract class Layer implements Copyable<Layer>, ModelBlock {
     protected WeightInit weightInit;
     protected boolean frozen;
 
+    /**
+     * Creates a layer with a linear activation.
+     */
     public Layer() {
         this(new Linear());
     }
@@ -127,12 +133,28 @@ public abstract class Layer implements Copyable<Layer>, ModelBlock {
     }
 
     /**
-     * Fills the named parameter with values from the weight initializer.
+     * Allocates zero-filled projection weights, optionally stored by column for SIMD multiplication.
+     *
+     * @param input number of incoming features
+     * @param output number of projected features
+     * @return a tensor of shape {@code [input, output]}
+     */
+    protected static Tensor projectionWeights(int input, int output) {
+        if (input >= 64 && output >= 4 && DeviceUtils.isSimdAvailable()) {
+            return Tensors.zeros(output, input).transpose();
+        }
+
+        return Tensors.zeros(input, output);
+    }
+
+    /**
+     * Fills the named parameter in logical row order, preserving seeded values across storage layouts.
      *
      * @param id the parameter name (must exist)
      * @param rng the random source
      * @param input the fan-in size
      * @param output the fan-out size
+     * @throws IllegalArgumentException if the parameter is missing
      */
     public void generateWeights(String id, RandomGenerator rng, int input, int output) {
         Tensor param = parameters.get(id);
@@ -141,7 +163,20 @@ public abstract class Layer implements Copyable<Layer>, ModelBlock {
             throw Commons.illegalArgument("No parameter with id '%s' was found!", id);
         }
 
-        // Weight init is intentionally sequential to keep runs reproducible.
+        if (param instanceof CpuTensor cpu && cpu.transposed() && cpu.rank() == 2) {
+            float[] packed = cpu.matrixData();
+            int rows = cpu.shapeAt(0);
+            int cols = cpu.shapeAt(1);
+
+            for (int i = 0; i < rows; i++) {
+                for (int j = 0; j < cols; j++) {
+                    packed[j * rows + i] = (float) weightInit.generate(rng, input, output);
+                }
+            }
+
+            return;
+        }
+
         float[] data = param.data();
 
         for (int i = 0; i < data.length; i++) {
@@ -150,7 +185,7 @@ public abstract class Layer implements Copyable<Layer>, ModelBlock {
     }
 
     /**
-     * Copies parameters into the given layer, preserving gradient flags.
+     * Copies parameters into the given layer, preserving gradient flags and packed CPU layouts.
      *
      * @param other the target layer
      */
@@ -201,6 +236,10 @@ public abstract class Layer implements Copyable<Layer>, ModelBlock {
     private static Tensor copyStable(Tensor tensor) {
         if (tensor instanceof GpuTensor gpuTensor) {
             return GpuTensor.persistent(tensor, gpuTensor.device());
+        }
+
+        if (tensor instanceof CpuTensor cpu && cpu.transposed()) {
+            return cpu.packedCopy();
         }
 
         return tensor.copy();

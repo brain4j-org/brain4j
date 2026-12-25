@@ -19,7 +19,10 @@ import org.brain4j.math.tensor.Tensor;
 public class DenseLayer extends Layer {
 
     /**
-     * Holds the output size and activation.
+     * Configures the dense projection.
+     *
+     * @param outDimension number of output features
+     * @param activation function applied after adding the bias
      */
     public record Config(int outDimension, Activation activation) {}
 
@@ -54,7 +57,7 @@ public class DenseLayer extends Layer {
     public void build(List<Shape> inputShapes) {
         Shape inputShape = inputShapes.getFirst();
 
-        Tensor weights = Tensors.zeros(inputShape.last(), config.outDimension);
+        Tensor weights = projectionWeights(inputShape.last(), config.outDimension);
         Tensor bias = Tensors.zeros(config.outDimension);
 
         registerParam("weights", weights);
@@ -76,6 +79,7 @@ public class DenseLayer extends Layer {
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 1);
         requireRank("input shape (without batch)", inputShapes.getFirst(), 1, Integer.MAX_VALUE);
+
         if (inputShapes.size() != 1) {
             throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
         }

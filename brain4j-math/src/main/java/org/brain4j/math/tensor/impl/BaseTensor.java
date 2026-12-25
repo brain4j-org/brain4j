@@ -1,11 +1,5 @@
 package org.brain4j.math.tensor.impl;
 
-import org.brain4j.math.tensor.autograd.impl.BroadcastOperation;
-import org.brain4j.math.tensor.autograd.impl.FlipOperation;
-import org.brain4j.math.tensor.autograd.impl.SignOperation;
-import org.brain4j.math.tensor.autograd.impl.SoftmaxOperation;
-import org.brain4j.math.tensor.autograd.impl.SumOperation;
-
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -32,27 +26,26 @@ import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.AutogradContext;
 import org.brain4j.math.tensor.autograd.Operation;
 import org.brain4j.math.tensor.autograd.impl.ActivationOperation;
-import org.brain4j.math.tensor.autograd.impl.AddOperation;
+import org.brain4j.math.tensor.autograd.impl.BroadcastOperation;
 import org.brain4j.math.tensor.autograd.impl.ConcatOperation;
 import org.brain4j.math.tensor.autograd.impl.ConvolveOperation;
-import org.brain4j.math.tensor.autograd.impl.DivOperation;
+import org.brain4j.math.tensor.autograd.impl.FlipOperation;
 import org.brain4j.math.tensor.autograd.impl.GatherOperation;
 import org.brain4j.math.tensor.autograd.impl.LayerNormOperation;
-import org.brain4j.math.tensor.autograd.impl.MatMulOperation;
 import org.brain4j.math.tensor.autograd.impl.MaxPoolOperation;
-import org.brain4j.math.tensor.autograd.impl.MulOperation;
 import org.brain4j.math.tensor.autograd.impl.RMSNormOperation;
 import org.brain4j.math.tensor.autograd.impl.ReshapeOperation;
+import org.brain4j.math.tensor.autograd.impl.SignOperation;
 import org.brain4j.math.tensor.autograd.impl.SliceOperation;
+import org.brain4j.math.tensor.autograd.impl.SoftmaxOperation;
 import org.brain4j.math.tensor.autograd.impl.SqueezeOperation;
-import org.brain4j.math.tensor.autograd.impl.SubOperation;
+import org.brain4j.math.tensor.autograd.impl.SumOperation;
 import org.brain4j.math.tensor.autograd.impl.TransposeOperation;
 
 import static org.brain4j.math.Tensors.ones;
 
 /**
- * Shares shape, stride, and autograd plumbing for tensors. Use it as the base
- * for CPU and GPU implementations.
+ * Provides shape, stride and gradient operations shared by CPU and GPU tensors.
  */
 public abstract class BaseTensor implements Tensor {
 
@@ -60,7 +53,7 @@ public abstract class BaseTensor implements Tensor {
     protected int[] shape;
     protected int[] strides;
     protected float[] data;
-    protected boolean transposed;
+    protected volatile boolean transposed;
 
     /**
      * Append a formatted tensor view to a builder.
@@ -87,7 +80,6 @@ public abstract class BaseTensor implements Tensor {
 
             result.append("]");
         } else {
-
             result.append("[");
 
             for (int i = 0; i < shape[dim]; i++) {
@@ -132,7 +124,7 @@ public abstract class BaseTensor implements Tensor {
         int end = range == null ? shape[dim] : range.end(dimension);
         int step = range == null ? 1 : range.step();
 
-        if (dim == shape.length - 1 && step == 1) {
+        if (dim == shape.length - 1 && step == 1 && strides[dim] == 1) {
             int length = end - start;
 
             srcIndices[dim] = start;
@@ -155,7 +147,7 @@ public abstract class BaseTensor implements Tensor {
             sliceCopy(result, ranges, srcIndices, dstIndices, dim + 1);
         }
     }
-    
+
     /**
      * Apply softmax in place over one segment.
      *
@@ -166,7 +158,7 @@ public abstract class BaseTensor implements Tensor {
      */
     protected void softmax1D(float[] data, int offset, int length, double temperature) {
         float max = Float.NEGATIVE_INFINITY;
-        
+
         for (int i = 0; i < length; i++) {
             float value = data[offset + i];
 
@@ -176,18 +168,18 @@ public abstract class BaseTensor implements Tensor {
         }
 
         float sum = 0f;
-        
+
         for (int i = 0; i < length; i++) {
             float e = (float) Math.exp((data[offset + i] - max) / temperature);
             sum += e;
             data[offset + i] = e;
         }
-        
+
         for (int i = 0; i < length; i++) {
             data[offset + i] /= sum;
         }
     }
-    
+
     /**
      * Compute softmax over a flat tensor.
      *
@@ -208,17 +200,17 @@ public abstract class BaseTensor implements Tensor {
      */
     protected Tensor softmax2D(double temperature) {
         Tensor result = copy();
-        
+
         int rows = shape[0];
         int cols = shape[1];
-        
+
         for (int r = 0; r < rows; r++) {
             softmax1D(result.data(), r * cols, cols, temperature);
         }
-        
+
         return result;
     }
-    
+
     /**
      * Compute softmax over the last axis of a 3D tensor.
      *
@@ -227,23 +219,23 @@ public abstract class BaseTensor implements Tensor {
      */
     protected Tensor softmax3D(double temperature) {
         Tensor result = copy();
-        
+
         int batches = shape[0];
         int rows = shape[1];
         int cols = shape[2];
-        
+
         float[] data = result.data();
         int strideBR = rows * cols;
-        
+
         IntStream.range(0, batches * rows).parallel().forEach(i -> {
             int b = i / rows;
             int r = i % rows;
             softmax1D(data, b * strideBR + r * cols, cols, temperature);
         });
-        
+
         return result;
     }
-    
+
     /**
      * Compute softmax over the last axis of an N-dimensional tensor.
      *
@@ -252,15 +244,15 @@ public abstract class BaseTensor implements Tensor {
      */
     protected Tensor softmaxND(double temperature) {
         Tensor result = copy();
-        
+
         int rank = shape.length;
         int lastDim = shape[rank - 1];
         int outerSize = 1;
-        
+
         for (int i = 0; i < rank - 1; i++) {
             outerSize *= shape[i];
         }
-        
+
         float[] data = result.data();
 
         IntStream.range(0, outerSize)
@@ -269,7 +261,7 @@ public abstract class BaseTensor implements Tensor {
 
         return result;
     }
-    
+
     /**
      * Write a slice recursively into this tensor.
      *
@@ -281,7 +273,6 @@ public abstract class BaseTensor implements Tensor {
      */
     protected void setSliceRecursive(int[] index, int dim, int offset, int sliceSize, Tensor input) {
         if (dim == index.length - 1) {
-
             for (int i = 0; i < sliceSize; i++) {
                 index[dim] = offset + i;
 
@@ -332,14 +323,14 @@ public abstract class BaseTensor implements Tensor {
     public int[] strides() {
         return strides;
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public byte[] toByteArray() {
         float[] data = data();
-        
+
         ByteBuffer buffer = ByteBuffer.allocate(data.length * 4).order(ByteOrder.nativeOrder());
 
         for (float value : data) {
@@ -348,7 +339,7 @@ public abstract class BaseTensor implements Tensor {
 
         return buffer.array();
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -360,7 +351,7 @@ public abstract class BaseTensor implements Tensor {
 
         for (int i = 0; i < indices.length; i++) {
             int index = indices[i];
-            
+
             if (index < 0 || index >= shape[i]) {
                 throw Commons.indexOOB("Index %s for dimension %s is out of bounds [0, %s)", index, i, shape[i]);
             }
@@ -382,7 +373,7 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor set(float value, int... indices) {
-        data[linearIndex(indices)] = value;
+        data()[linearIndex(indices)] = value;
         return this;
     }
 
@@ -413,7 +404,6 @@ public abstract class BaseTensor implements Tensor {
         int maxIndex = 0;
 
         for (int i = 0; i < data.length; i++) {
-
             if (data[i] > max) {
                 max = data[i];
                 maxIndex = i;
@@ -422,7 +412,7 @@ public abstract class BaseTensor implements Tensor {
 
         return maxIndex;
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -444,7 +434,9 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor convolve(Tensor kernel, int stride) {
-        if (usesGrad() || kernel.usesGrad()) return forward(new ConvolveOperation(stride), kernel);
+        if (usesGrad() || kernel.usesGrad()) {
+            return forward(new ConvolveOperation(stride), kernel);
+        }
 
         return Tensors.convolve(this, kernel, stride);
     }
@@ -454,77 +446,80 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor layerNormHere(double epsilon) {
+        // Materialize a pending matrix transpose before workers normalize contiguous rows.
+        data();
+
         switch (rank()) {
             case 1 -> layerNorm1D(0, epsilon);
             case 2 -> layerNorm2D(epsilon);
             case 3 -> layerNorm3D(epsilon);
             default -> layerNormND(epsilon);
         }
-        
+
         return this;
     }
-    
+
     private void layerNorm1D(int offset, double epsilon) {
         int features = shape[rank() - 1];
         float mean = 0f;
-        
+
         for (int j = 0; j < features; j++) {
             mean += data[offset + j];
         }
-        
+
         mean /= features;
-        
+
         float var = 0f;
-        
+
         for (int j = 0; j < features; j++) {
             float x = data[offset + j];
             float diff = x - mean;
-            
+
             var += diff * diff;
         }
-        
+
         var /= features;
-        
+
         float invDenom = (float) (1.0f / Math.sqrt(var + epsilon));
-        
+
         for (int j = 0; j < features; j++) {
             int idx = offset + j;
             data[idx] = (data[idx] - mean) * invDenom;
         }
     }
-    
+
     private void layerNorm2D(double epsilon) {
         int rows = shape[0];
         int cols = shape[1];
-        
+
         for (int r = 0; r < rows; r++) {
             layerNorm1D(r * cols, epsilon);
         }
     }
-    
+
     private void layerNorm3D(double epsilon) {
         int batches = shape[0];
         int rows = shape[1];
         int cols = shape[2];
-        
+
         int strideBR = rows * cols;
-        
+
         IntStream.range(0, batches * rows).parallel().forEach(i -> {
             int b = i / rows;
             int r = i % rows;
             layerNorm1D(b * strideBR + r * cols, epsilon);
         });
     }
-    
+
     private void layerNormND(double epsilon) {
         int rank = shape.length;
         int lastDim = shape[rank - 1];
         int outerSize = 1;
-        
+
         for (int i = 0; i < rank - 1; i++) {
             outerSize *= shape[i];
         }
-        
+
         IntStream.range(0, outerSize)
             .parallel()
             .forEach(outer -> layerNorm1D(outer * lastDim, epsilon));
@@ -535,32 +530,31 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor squeeze() {
-        if (usesGrad()) return forward(new SqueezeOperation());
+        if (usesGrad()) {
+            return forward(new SqueezeOperation());
+        }
 
         int count = 0;
-        
-        for (int dim : shape) {
 
+        for (int dim : shape) {
             if (dim != 1) {
                 count++;
             }
-
         }
-        
+
         if (count == rank()) {
             return this;
         }
-        
+
         int[] newShape = new int[count];
         int idx = 0;
-        
-        for (int dim : shape) {
 
+        for (int dim : shape) {
             if (dim != 1) {
                 newShape[idx++] = dim;
             }
         }
-        
+
         return reshape(newShape);
     }
 
@@ -569,7 +563,9 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor squeeze(int dim) {
-        if (usesGrad()) return forward(new SqueezeOperation(dim));
+        if (usesGrad()) {
+            return forward(new SqueezeOperation(dim));
+        }
 
         dim = Commons.mod(dim, shape.length);
 
@@ -585,12 +581,11 @@ public abstract class BaseTensor implements Tensor {
         int idx = 0;
 
         for (int i = 0; i < shape.length; i++) {
-
             if (i != dim) {
                 newShape[idx++] = shape[i];
             }
         }
-        
+
         return reshape(newShape);
     }
 
@@ -607,14 +602,17 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor broadcast(int[] targetShape) {
-        if (usesGrad()) return forward(new BroadcastOperation(targetShape.clone()));
+        if (usesGrad()) {
+            return forward(new BroadcastOperation(targetShape.clone()));
+        }
 
         if (Arrays.equals(shape, targetShape)) {
             return this;
         }
-        
+
         int targetRank = targetShape.length;
         int srcRank = shape.length;
+
         if (targetRank < srcRank) {
             throw new IllegalArgumentException("Broadcast target rank is smaller than the input rank");
         }
@@ -629,7 +627,6 @@ public abstract class BaseTensor implements Tensor {
         System.arraycopy(shape, 0, alignedSrcShape, pad, srcRank);
 
         for (int d = 0; d < targetRank; d++) {
-
             if (alignedSrcShape[d] > targetShape[d]) {
                 throw new IllegalArgumentException("Cannot broadcast: source dimension " +
                     alignedSrcShape[d] + " > target dimension " + targetShape[d] + " at axis " + d);
@@ -651,14 +648,11 @@ public abstract class BaseTensor implements Tensor {
                 if (s == targetShape[d]) {
                     srcCoords[d] = coords[d];
                 } else if (s == 1) {
-
                     srcCoords[d] = 0;
                 } else {
-
                     if (coords[d] < s) {
                         srcCoords[d] = coords[d];
                     } else {
-
                         useZero = true;
                         break;
                     }
@@ -680,12 +674,16 @@ public abstract class BaseTensor implements Tensor {
     public Tensor broadcastLike(Tensor other) {
         return broadcast(other.shape().dims());
     }
-    
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public Tensor unsqueeze(int dim) {
         if (dim < 0) {
             dim = Commons.mod(dim, shape.length);
         }
-        
+
         if (dim > shape.length) {
             throw new IllegalArgumentException("Invalid dimension for unsqueeze: " + dim);
         }
@@ -693,15 +691,13 @@ public abstract class BaseTensor implements Tensor {
         int[] newShape = new int[shape.length + 1];
 
         for (int i = 0, j = 0; i < newShape.length; i++) {
-
             if (i == dim) {
                 newShape[i] = 1;
             } else {
-
                 newShape[i] = shape[j++];
             }
         }
-        
+
         return reshape(newShape);
     }
 
@@ -713,34 +709,36 @@ public abstract class BaseTensor implements Tensor {
         int rank = shape.length;
         return transpose(rank - 2, rank - 1);
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor transpose(int dim1, int dim2) {
-        if (usesGrad()) return forward(new TransposeOperation(dim1, dim2));
+        if (usesGrad()) {
+            return forward(new TransposeOperation(dim1, dim2));
+        }
 
         int rank = shape.length;
-        
+
         if (rank == 1) {
             return reshape(1, elements());
         }
-        
+
         int[] newShape = shape.clone();
         newShape[dim1] = shape[dim2];
         newShape[dim2] = shape[dim1];
-        
+
         int[] newStrides = strides.clone();
         newStrides[dim2] = strides[dim1];
         newStrides[dim1] = strides[dim2];
-        
+
         BaseTensor view = (BaseTensor) Tensors.create(newShape, newStrides, data);
         view.transposed = !transposed;
-        
+
         return view;
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -757,11 +755,12 @@ public abstract class BaseTensor implements Tensor {
         if (usesGrad()) {
             return forward(new SumOperation(dim, keepDim));
         }
+
         dim = Commons.mod(dim, shape.length);
 
         TensorReducer reducer = DeviceUtils.isSimdAvailable() ? new SIMDTensorReducer() : new ScalarTensorReducer();
         Tensor result = reducer.sum(this, dim, keepDim);
-        
+
         result.setAutogradContext(autogradContext);
         return result;
     }
@@ -777,7 +776,7 @@ public abstract class BaseTensor implements Tensor {
         Tensor summed = this.sum(dim, keepDim);
         return summed.div(divisor);
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -785,7 +784,7 @@ public abstract class BaseTensor implements Tensor {
     public Tensor variance(int dim, boolean keepDim) {
         return variance(mean(dim, keepDim), dim, keepDim);
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -795,21 +794,26 @@ public abstract class BaseTensor implements Tensor {
 
         Tensor meanFirstSquare = pow(2).mean(dim, keepDim);
         Tensor meanSecondSquare = mean.pow(2);
-        
+
         return meanFirstSquare.sub(meanSecondSquare);
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor sign() {
-        if (usesGrad()) return forward(new SignOperation());
+        if (usesGrad()) {
+            return forward(new SignOperation());
+        }
+
         Tensor result = Tensors.zeros(shape);
+
         for (int i = 0; i < elements(); i++) {
             int[] index = Tensors.unravelIndex(i, shape);
             result.set(Math.signum(get(index)), index);
         }
+
         return this instanceof GpuTensor gpu ? result.to(gpu.device()) : result;
     }
 
@@ -818,7 +822,9 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor reshape(int... newShape) {
-        if (usesGrad()) return forward(new ReshapeOperation(newShape));
+        if (usesGrad()) {
+            return forward(new ReshapeOperation(newShape));
+        }
 
         int newSize = Tensors.computeSize(newShape);
 
@@ -836,14 +842,15 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor concat(Tensor other) {
-        if (usesGrad() || other.usesGrad()) return forward(new ConcatOperation(-1), other);
+        if (usesGrad() || other.usesGrad()) {
+            return forward(new ConcatOperation(-1), other);
+        }
 
         if (shape.length != other.shape().dims().length) {
             throw new IllegalArgumentException("Concatenation is only supported for tensors with the same number of dimensions.");
         }
 
         for (int i = 0; i < shape.length - 1; i++) {
-
             if (shape[i] != other.shape().dims()[i]) {
                 throw new IllegalArgumentException("Shapes must match on all dimensions except the last.");
             }
@@ -880,7 +887,9 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor concat(Tensor other, int dimension) {
-        if (usesGrad() || other.usesGrad()) return forward(new ConcatOperation(dimension), other);
+        if (usesGrad() || other.usesGrad()) {
+            return forward(new ConcatOperation(dimension), other);
+        }
 
         if (shape.length != other.shape().dims().length) {
             throw new IllegalArgumentException("Tensors must have the same rank.");
@@ -895,7 +904,6 @@ public abstract class BaseTensor implements Tensor {
         }
 
         for (int i = 0; i < rank; i++) {
-
             if (i != dimension && shape[i] != other.shape().dims()[i]) {
                 throw Commons.illegalArgument("Shapes must match in all dims except the concatenation one. " +
                     "Current: %s, Other: %s", Arrays.toString(shape), Arrays.toString(other.shape().dims()));
@@ -943,38 +951,61 @@ public abstract class BaseTensor implements Tensor {
         return Tensors.create(newShape, result);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Tensor signHere() {
         return assignValuesHere(copy().sign());
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Tensor flipHere() {
         return assignValuesHere(copy().flip());
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Tensor layerNormHere(Tensor weight, Tensor bias, double epsilon) {
         return assignValuesHere(copy().layerNorm(weight.copy(), bias.copy(), epsilon));
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Tensor rmsNormHere(Tensor weight, double epsilon) {
         return assignValuesHere(copy().rmsNorm(weight.copy(), epsilon));
     }
 
-    /** Copies a same-shaped result into this tensor without recording autograd. */
+    /**
+     * Copies values into this tensor without recording a gradient operation.
+     *
+     * @param result source tensor with the same shape
+     * @return this tensor
+     * @throws IllegalArgumentException if the shapes differ
+     */
     protected Tensor assignValuesHere(Tensor result) {
         if (!Arrays.equals(shape, result.shape().dims())) {
             throw new IllegalArgumentException("In-place result must retain the input shape");
         }
+
         for (int i = 0; i < elements(); i++) {
             int[] index = Tensors.unravelIndex(i, shape);
             set(result.get(index), index);
         }
+
         return this;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Tensor activateHere(Activation activation) {
         return assignValuesHere(copy().activate(activation));
@@ -985,7 +1016,9 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor activate(Activation activation) {
-        if (usesGrad()) return forward(new ActivationOperation(activation));
+        if (usesGrad()) {
+            return forward(new ActivationOperation(activation));
+        }
 
         return activation.activate(this);
     }
@@ -1019,7 +1052,9 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor slice(Range... ranges) {
-        if (usesGrad()) return forward(new SliceOperation(ranges));
+        if (usesGrad()) {
+            return forward(new SliceOperation(ranges));
+        }
 
         if (ranges.length > shape.length) {
             throw new IllegalArgumentException("Too many ranges specified");
@@ -1051,7 +1086,8 @@ public abstract class BaseTensor implements Tensor {
         if (this instanceof GpuTensor) {
             return assignValuesHere(to(null).mapHere(function));
         }
-        ParallelMap.map(function, data);
+
+        ParallelMap.map(function, data());
         return this;
     }
 
@@ -1060,7 +1096,7 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor fill(float value) {
-        Arrays.fill(data, value);
+        Arrays.fill(data(), value);
         return this;
     }
 
@@ -1069,6 +1105,8 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor fill(Supplier<Double> supplier) {
+        float[] data = data();
+
         for (int i = 0; i < data.length; i++) {
             data[i] = supplier.get().floatValue();
         }
@@ -1100,7 +1138,7 @@ public abstract class BaseTensor implements Tensor {
         this.autogradContext = new AutogradContext(this, true);
         return this;
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -1109,7 +1147,7 @@ public abstract class BaseTensor implements Tensor {
         this.autogradContext = null;
         return this;
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -1225,7 +1263,6 @@ public abstract class BaseTensor implements Tensor {
         return result;
     }
 
-    
     /**
      * {@inheritDoc}
      */
@@ -1278,13 +1315,15 @@ public abstract class BaseTensor implements Tensor {
         return forward(new MaxPoolOperation(stride, windowHeight, windowWidth));
     }
 
-    
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor flip() {
-        if (usesGrad()) return forward(new FlipOperation());
+        if (usesGrad()) {
+            return forward(new FlipOperation());
+        }
+
         Tensor result = Tensors.zeros(shape);
         int dims = shape.length;
 
@@ -1297,6 +1336,7 @@ public abstract class BaseTensor implements Tensor {
             if (dims >= 1) {
                 flipped[dims - 1] = shape[dims - 1] - 1 - indices[dims - 1];
             }
+
             if (dims >= 2) {
                 flipped[dims - 2] = shape[dims - 2] - 1 - indices[dims - 2];
             }
@@ -1315,7 +1355,10 @@ public abstract class BaseTensor implements Tensor {
     public Tensor softmax() {
         return softmax(1.0);
     }
-    
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Tensor softmaxHere(double temperature) {
         return assignValuesHere(copy().softmax(temperature));
@@ -1326,7 +1369,9 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor softmax(double temperature) {
-        if (usesGrad()) return forward(new SoftmaxOperation(temperature));
+        if (usesGrad()) {
+            return forward(new SoftmaxOperation(temperature));
+        }
 
         return switch (rank()) {
             case 1 -> softmax1D(temperature);
@@ -1335,7 +1380,7 @@ public abstract class BaseTensor implements Tensor {
             default -> softmaxND(temperature);
         };
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -1364,6 +1409,8 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Iterator<Float> iterator() {
+        float[] data = data();
+
         return new Iterator<>() {
             private int currentIndex = 0;
 
@@ -1382,7 +1429,6 @@ public abstract class BaseTensor implements Tensor {
             public Float next() {
                 return data[currentIndex++];
             }
-
         };
     }
 }

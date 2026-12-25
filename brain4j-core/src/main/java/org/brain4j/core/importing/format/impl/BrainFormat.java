@@ -35,10 +35,11 @@ import org.brain4j.core.model.impl.Sequential;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
+import org.brain4j.math.tensor.impl.CpuTensor;
 
 /**
- * Stores sequential models as a zip with JSON config and safetensors weights.
- * Use it as the default native Brain4J file format.
+ * Stores sequential models in a ZIP archive with JSON configuration and SafeTensors weights.
+ * Weights are serialized in row-major order while the model retains its CPU storage layout.
  */
 public class BrainFormat implements BinaryFormat<Sequential> {
 
@@ -148,6 +149,12 @@ public class BrainFormat implements BinaryFormat<Sequential> {
                         throw Commons.illegalArgument("Missing tensor '%s' in safetensors payload", id);
                     }
 
+                    Tensor target = params.get(name);
+
+                    if (target instanceof CpuTensor cpu && cpu.transposed() && param instanceof CpuTensor loaded) {
+                        param = loaded.packedCopy();
+                    }
+
                     params.put(name, param.withGrad());
                 }
             }
@@ -217,7 +224,8 @@ public class BrainFormat implements BinaryFormat<Sequential> {
                 String name = entry.getKey();
                 Tensor tensor = entry.getValue();
 
-                float[] values = tensor.data();
+                float[] values = tensor instanceof CpuTensor cpu && cpu.transposed()
+                    ? cpu.detach().data() : tensor.data();
                 int byteSize = values.length * 4;
 
                 ObjectNode info = MAPPER.createObjectNode();

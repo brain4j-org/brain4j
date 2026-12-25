@@ -11,6 +11,7 @@ import org.brain4j.math.activation.Activations;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.commons.Range;
 import org.brain4j.math.data.StatesCache;
+import org.brain4j.math.gpu.device.DeviceUtils;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
 
@@ -21,7 +22,10 @@ import org.brain4j.math.tensor.Tensor;
 public class LSTMLayer extends Layer {
 
     /**
-     * Holds the hidden size and sequence output flag.
+     * Configures the recurrent state and sequence output.
+     *
+     * @param hiddenDimension number of features in each hidden state
+     * @param returnSequences whether to return every hidden state or only the final one
      */
     public record Config(int hiddenDimension, boolean returnSequences) {}
 
@@ -50,12 +54,16 @@ public class LSTMLayer extends Layer {
 
         List<Tensor> gates = new ArrayList<>();
 
+        boolean packed = config.hiddenDimension >= 64 && DeviceUtils.isSimdAvailable();
+
         for (int i = 0; i < 4; i++) {
-            gates.add(Tensors.orthogonal(config.hiddenDimension, config.hiddenDimension));
+            Tensor gate = Tensors.orthogonal(config.hiddenDimension, config.hiddenDimension);
+            gates.add(packed ? gate.transpose() : gate);
         }
 
-        Tensor hiddenWeights = Tensors.concat(gates, 1).withGrad();
-        Tensor weights = Tensors.zeros(inputShape.last(), 4 * config.hiddenDimension);
+        Tensor gatesMatrix = Tensors.concat(gates, packed ? 0 : 1);
+        Tensor hiddenWeights = (packed ? gatesMatrix.transpose() : gatesMatrix).withGrad();
+        Tensor weights = projectionWeights(inputShape.last(), 4 * config.hiddenDimension);
         Tensor bias = Tensors.zeros(4 * config.hiddenDimension);
 
         registerParam("hidden_weights", hiddenWeights);
@@ -86,6 +94,7 @@ public class LSTMLayer extends Layer {
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 1);
         requireRank("input shape (without batch)", inputShapes.getFirst(), 2, 2);
+
         if (inputShapes.size() != 1) {
             throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
         }

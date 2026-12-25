@@ -2,10 +2,10 @@ package org.brain4j.math.tensor.autograd.impl;
 
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.Operation;
+import org.brain4j.math.tensor.impl.CpuTensor;
 
 /**
- * Multiplies two matrices with autograd. Use it to record batched products in
- * the computation graph.
+ * Records a batched matrix product and reduces broadcast gradients to the operand shapes.
  */
 public class MatMulOperation implements Operation {
 
@@ -14,7 +14,11 @@ public class MatMulOperation implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].copy().matmul(inputs[1].copy());
+        return operand(inputs[0]).matmul(operand(inputs[1]));
+    }
+
+    private static Tensor operand(Tensor input) {
+        return input instanceof CpuTensor cpu ? cpu.detach() : input.copy();
     }
 
     /**
@@ -22,8 +26,8 @@ public class MatMulOperation implements Operation {
      */
     @Override
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
-        Tensor a = inputs[0].copy();
-        Tensor b = inputs[1].copy();
+        Tensor a = operand(inputs[0]);
+        Tensor b = operand(inputs[1]);
 
         Tensor aT = a.transpose();
         Tensor bT = b.transpose();
@@ -33,4 +37,4 @@ public class MatMulOperation implements Operation {
 
         return new Tensor[] { gradA, gradB };
     }
-} 
+}

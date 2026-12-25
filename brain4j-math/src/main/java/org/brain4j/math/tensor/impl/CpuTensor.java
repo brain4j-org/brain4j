@@ -1,8 +1,5 @@
 package org.brain4j.math.tensor.impl;
 
-import org.brain4j.math.tensor.autograd.impl.MatMulOperation;
-import org.brain4j.math.tensor.autograd.impl.TransposeOperation;
-
 import java.util.Arrays;
 
 import org.brain4j.math.Tensors;
@@ -15,6 +12,8 @@ import org.brain4j.math.operations.matmul.impl.NormalMatMulProvider;
 import org.brain4j.math.operations.matmul.impl.SIMDMatMulProvider;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
+import org.brain4j.math.tensor.autograd.impl.MatMulOperation;
+import org.brain4j.math.tensor.autograd.impl.TransposeOperation;
 
 /**
  * Stores tensor data in heap memory. Use it for CPU execution with SIMD or
@@ -25,11 +24,9 @@ public class CpuTensor extends BaseTensor {
     private static final MatmulProvider matmulProvider;
 
     static {
-
         if (DeviceUtils.isSimdAvailable()) {
             matmulProvider = new SIMDMatMulProvider();
         } else {
-
             System.err.println("The Vector incubator API is not available. It's recommended to use for better performance.");
             System.err.println("For more information consult this guide: https://github.com/brain4j-org/brain4j/wiki/Using-SIMD");
 
@@ -71,25 +68,85 @@ public class CpuTensor extends BaseTensor {
     }
 
     /**
-     * {@inheritDoc}
+     * Creates a view without gradient tracking. Writes to the shared buffer affect both tensors until either replaces it.
+     *
+     * @return the detached view
      */
+    public CpuTensor detach() {
+        CpuTensor view = new CpuTensor(Shape.of(shape), strides.clone(), data);
+        view.transposed = transposed;
+        return view;
+    }
+
+    /**
+     * Copies each matrix into column-major storage for reuse as the right operand of {@link #matmul(Tensor)}.
+     *
+     * @return an independent matrix batch with the same logical shape
+     * @throws IllegalArgumentException if this tensor has fewer than two axes
+     */
+    public CpuTensor packedCopy() {
+        if (rank() < 2) {
+            throw new IllegalArgumentException("Packing requires at least two axes");
+        }
+
+        if (transposed) {
+            CpuTensor copy = detach();
+            copy.data = data.clone();
+            return copy;
+        }
+
+        CpuTensor columns = (CpuTensor) detach().transpose();
+        return (CpuTensor) columns.copy().transpose();
+    }
+
+    /**
+     * Returns the mutable backing array without materializing a transpose. Use {@link #strides()} to index it.
+     *
+     * @return the backing array in storage order
+     */
+    public float[] matrixData() {
+        return data;
+    }
+
+    /** {@inheritDoc} */
     @Override
-    public Tensor transpose() {
-        int rank = shape.length;
-        return transpose(rank - 2, rank - 1);
+    public int elements() {
+        return data.length;
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public float get(int... indices) {
+        return data[linearIndex(indices)];
     }
 
     /**
      * {@inheritDoc}
+     *
+     * Materializing a transpose replaces the array returned by earlier calls to {@link #matrixData()}.
      */
     @Override
+    public float[] data() {
+        if (transposed) {
+            materialize();
+        }
+
+        return data;
+    }
+
+    private synchronized void materialize() {
+        if (transposed) {
+            data = contiguousData();
+            strides = Tensors.computeStrides(shape);
+            transposed = false;
+        }
+    }
+
+    /** {@inheritDoc} */
+    @Override
     public Tensor transpose(int dim1, int dim2) {
-        if (usesGrad()) return forward(new TransposeOperation(dim1, dim2));
-
-        // Transpose into contiguous memory because SIMD requires contiguous data.
-
-        if (matmulProvider instanceof NormalMatMulProvider) {
-            return super.transpose(dim1, dim2);
+        if (usesGrad()) {
+            return forward(new TransposeOperation(dim1, dim2));
         }
 
         int rank = shape.length;
@@ -98,6 +155,14 @@ public class CpuTensor extends BaseTensor {
             return reshape(1, elements());
         }
 
+        boolean matrixAxes = Math.min(dim1, dim2) == rank - 2 && Math.max(dim1, dim2) == rank - 1;
+
+        if (matrixAxes && (transposed || Arrays.equals(strides, Tensors.computeStrides(shape)))) {
+            return super.transpose(dim1, dim2);
+        }
+
+        // Permutations involving batch axes retain the contiguous layout expected by reshape and slice.
+        float[] source = data();
         int[] newShape = shape.clone();
 
         int rows = shape[dim1];
@@ -129,7 +194,7 @@ public class CpuTensor extends BaseTensor {
         destToSrc[dim2] = dim1;
 
         transposeRecursive(
-            this.data, result.data,
+            source, result.data,
             loopShape, srcStride, dstStride, destToSrc,
             0, 0, 0
         );
@@ -193,19 +258,21 @@ public class CpuTensor extends BaseTensor {
 
         return TensorBroadcast.add(this, other);
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor addHere(double value) {
-        for (int i = 0; i < data.length; i++) {
-            data[i] += (float) value;
+        float[] values = data();
+
+        for (int i = 0; i < values.length; i++) {
+            values[i] += (float) value;
         }
-        
+
         return this;
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -217,19 +284,21 @@ public class CpuTensor extends BaseTensor {
 
         return TensorBroadcast.sub(this, other);
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor subHere(double value) {
-        for (int i = 0; i < data.length; i++) {
-            data[i] -= (float) value;
+        float[] values = data();
+
+        for (int i = 0; i < values.length; i++) {
+            values[i] -= (float) value;
         }
-        
+
         return this;
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -241,16 +310,18 @@ public class CpuTensor extends BaseTensor {
 
         return TensorBroadcast.mul(this, other);
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor mulHere(double value) {
-        for (int i = 0; i < data.length; i++) {
-            data[i] *= (float) value;
+        float[] values = data();
+
+        for (int i = 0; i < values.length; i++) {
+            values[i] *= (float) value;
         }
-        
+
         return this;
     }
 
@@ -265,19 +336,21 @@ public class CpuTensor extends BaseTensor {
 
         return TensorBroadcast.div(this, other);
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor divHere(double value) {
-        for (int i = 0; i < data.length; i++) {
-            data[i] /= (float) value;
+        float[] values = data();
+
+        for (int i = 0; i < values.length; i++) {
+            values[i] /= (float) value;
         }
-        
+
         return this;
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -286,34 +359,38 @@ public class CpuTensor extends BaseTensor {
         if (!(other instanceof CpuTensor)) {
             return powHere(other.to(null));
         }
-        
+
         return TensorBroadcast.pow(this, other);
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor powHere(double value) {
-        for (int i = 0; i < data.length; i++) {
-            data[i] = (float) Math.pow(data[i], value);
+        float[] values = data();
+
+        for (int i = 0; i < values.length; i++) {
+            values[i] = (float) Math.pow(values[i], value);
         }
-        
+
         return this;
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor sqrtHere() {
-        for (int i = 0; i < data.length; i++) {
-            data[i] = (float) Math.sqrt(data[i]);
+        float[] values = data();
+
+        for (int i = 0; i < values.length; i++) {
+            values[i] = (float) Math.sqrt(values[i]);
         }
-        
+
         return this;
     }
-    
+
     /**
      * {@inheritDoc}
      */
@@ -344,12 +421,16 @@ public class CpuTensor extends BaseTensor {
                 ". A: " + Arrays.toString(shapeA) + ", B: " + Arrays.toString(shapeB));
         }
 
-        int maxBatchDims = Math.max(rankA, rankB) - 2;
-        int[] batchShape = new int[maxBatchDims];
+        int rank = Math.max(rankA, rankB);
+        int[] resultShape = new int[rank];
+        resultShape[rank - 2] = m;
+        resultShape[rank - 1] = p;
 
-        for (int i = 0; i < maxBatchDims; i++) {
-            int dimA = (i < rankA - 2) ? shapeA[i + rankA - 2 - maxBatchDims] : 1;
-            int dimB = (i < rankB - 2) ? shapeB[i + rankB - 2 - maxBatchDims] : 1;
+        for (int i = 0; i < rank - 2; i++) {
+            int axisA = i + rankA - rank;
+            int axisB = i + rankB - rank;
+            int dimA = axisA < 0 ? 1 : shapeA[axisA];
+            int dimB = axisB < 0 ? 1 : shapeB[axisB];
 
             if (dimA != dimB && dimA != 1 && dimB != 1) {
                 throw new IllegalArgumentException(
@@ -357,15 +438,18 @@ public class CpuTensor extends BaseTensor {
                 );
             }
 
-            batchShape[i] = Math.max(dimA, dimB);
+            resultShape[i] = dimA == 1 ? dimB : dimA;
         }
 
-        int[] resultShape = new int[batchShape.length + 2];
+        long size = 1;
 
-        System.arraycopy(batchShape, 0, resultShape, 0, batchShape.length);
+        for (int dim : resultShape) {
+            size *= dim;
 
-        resultShape[resultShape.length - 2] = m;
-        resultShape[resultShape.length - 1] = p;
+            if (size > Integer.MAX_VALUE) {
+                throw new IllegalArgumentException("Matmul output exceeds the CPU array size limit");
+            }
+        }
 
         Tensor result = new CpuTensor(Shape.of(resultShape));
 
@@ -373,29 +457,20 @@ public class CpuTensor extends BaseTensor {
 
         return result;
     }
-    
+
     /**
      * {@inheritDoc}
      */
     @Override
     public Tensor copy() {
+        if (transposed) {
+            return new CpuTensor(Shape.of(shape), contiguousData());
+        }
+
         return new CpuTensor(Shape.of(shape), strides.clone(), data.clone());
     }
 
     private float[] contiguousData() {
-        int size = elements();
-
-        if (!transposed) {
-            return Arrays.copyOf(data, size);
-        }
-
-        float[] contiguous = new float[size];
-
-        for (int linear = 0; linear < size; linear++) {
-            int[] indices = Tensors.unravelIndex(linear, shape);
-            contiguous[linear] = get(indices);
-        }
-
-        return contiguous;
+        return transposed ? ParallelTranspose.transposeMatrices(data, shapeAt(-1), shapeAt(-2)) : data.clone();
     }
 }

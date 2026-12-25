@@ -30,6 +30,17 @@ test {
     jvmArgs '--add-modules', 'jdk.incubator.vector'
 }
 
+tasks.register('benchmarkMatmul', JavaExec) {
+    group = 'verification'
+    description = 'Measures CPU matrix multiplication on square matrices up to 4096.'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'org.brain4j.math.operations.matmul.MatmulBenchmark'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    systemProperty 'matmul.packed', providers.gradleProperty('packed').getOrElse('false')
+    minHeapSize = '1g'
+    maxHeapSize = '2g'
+}
+
 shadowJar {
     minimize()
     archiveFileName = "brain4j-math-${parent.version}.jar"

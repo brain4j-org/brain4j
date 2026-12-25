@@ -23,7 +23,12 @@ import org.brain4j.math.tensor.impl.GpuTensor;
 public class LiquidLayer extends Layer {
 
     /**
-     * Holds hidden size, solver steps, minimum time constant and output mode.
+     * Configures the recurrent state and its integration over time.
+     *
+     * @param hiddenDimension number of features in each hidden state
+     * @param solverSteps integration steps per time interval
+     * @param tauMin lower bound on the time constant
+     * @param returnSequences whether to return every hidden state or only the final one
      */
     public record Config(int hiddenDimension, int solverSteps, double tauMin, boolean returnSequences) {}
 
@@ -65,11 +70,11 @@ public class LiquidLayer extends Layer {
         int features = inputShapes.getFirst().last();
         int hidden = config.hiddenDimension;
 
-        registerParam("weights_in", Tensors.zeros(features, hidden));
+        registerParam("weights_in", projectionWeights(features, hidden));
         registerParam("bias_in", Tensors.zeros(hidden));
-        registerParam("weights_rec", Tensors.zeros(hidden, hidden));
+        registerParam("weights_rec", projectionWeights(hidden, hidden));
         registerParam("bias_rec", Tensors.zeros(hidden));
-        registerParam("weights_tau", Tensors.zeros(features, hidden));
+        registerParam("weights_tau", projectionWeights(features, hidden));
         registerParam("bias_tau", Tensors.zeros(hidden));
     }
 
@@ -93,12 +98,15 @@ public class LiquidLayer extends Layer {
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 2);
         requireRank("signal shape (without batch)", inputShapes.getFirst(), 2, 2);
+
         if (inputShapes.size() == 2) {
             requireRank("deltas shape (without batch)", inputShapes.get(1), 1, 1);
+
             if (inputShapes.get(1).dim(0) != inputShapes.getFirst().dim(0)) {
                 throw new IllegalArgumentException("LiquidLayer: deltas timesteps must match signal timesteps");
             }
         }
+
         Shape first = inputShapes.getFirst();
 
         if (first.rank() != 2) {
@@ -122,12 +130,15 @@ public class LiquidLayer extends Layer {
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
         requireInputCount(inputs.length, 1, 2);
         requireRank("signal", inputs[0].shape(), 3, 3);
+
         if (inputs.length == 2) {
             requireRank("deltas", inputs[1].shape(), 2, 2);
+
             if (inputs[1].shapeAt(0) != inputs[0].shapeAt(0) || inputs[1].shapeAt(1) != inputs[0].shapeAt(1)) {
                 throw new IllegalArgumentException("LiquidLayer: deltas must match signal batch and timesteps");
             }
         }
+
         if (inputs.length < 1 || inputs.length > 2) {
             throw Commons.illegalArgument("Liquid expects 1 input (signal) plus an optional deltas input! Got: %s",
                 inputs.length);
