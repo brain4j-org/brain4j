@@ -70,6 +70,8 @@ public class NormLayer extends Layer {
      */
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
+        requireInputCount(inputShapes.size(), 1, 1);
+        requireRank("input shape (without batch)", inputShapes.getFirst(), 1, Integer.MAX_VALUE);
         if (inputShapes.size() != 1) {
             throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
         }
@@ -82,6 +84,8 @@ public class NormLayer extends Layer {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
+        requireInputCount(inputs.length, 1, 1);
+        requireRank("input", inputs[0].shape(), 2, Integer.MAX_VALUE);
         Tensor first = inputs[0];
 
         Tensor w = param("weights");

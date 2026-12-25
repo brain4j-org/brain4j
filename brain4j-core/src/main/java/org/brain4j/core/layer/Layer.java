@@ -89,6 +89,25 @@ public abstract class Layer implements Copyable<Layer>, ModelBlock {
      */
     public abstract Tensor[] forward(StatesCache cache, Tensor... inputs);
 
+    /** Validates the number of inputs for a layer. */
+    protected void requireInputCount(int actual, int min, int max) {
+        if (actual < min || actual > max) {
+            String expected = min == max ? Integer.toString(min) : min + " to " + max;
+            throw new IllegalArgumentException(getClass().getSimpleName() + ": expected " + expected
+                + " inputs, got " + actual);
+        }
+    }
+
+    /** Validates a shape rank and reports the input name and actual shape. */
+    protected void requireRank(String input, Shape shape, int min, int max) {
+        if (shape.rank() < min || shape.rank() > max) {
+            String expected = min == max ? Integer.toString(min)
+                : max == Integer.MAX_VALUE ? "at least " + min : min + " to " + max;
+            throw new IllegalArgumentException(getClass().getSimpleName() + ": " + input
+                + " must have rank " + expected + ", got " + shape.rank() + " (shape " + shape + ")");
+        }
+    }
+
     /**
      * Wraps the given values into an output array.
      *

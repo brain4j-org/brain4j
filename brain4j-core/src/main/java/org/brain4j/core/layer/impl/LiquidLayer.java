@@ -91,6 +91,14 @@ public class LiquidLayer extends Layer {
      */
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
+        requireInputCount(inputShapes.size(), 1, 2);
+        requireRank("signal shape (without batch)", inputShapes.getFirst(), 2, 2);
+        if (inputShapes.size() == 2) {
+            requireRank("deltas shape (without batch)", inputShapes.get(1), 1, 1);
+            if (inputShapes.get(1).dim(0) != inputShapes.getFirst().dim(0)) {
+                throw new IllegalArgumentException("LiquidLayer: deltas timesteps must match signal timesteps");
+            }
+        }
         Shape first = inputShapes.getFirst();
 
         if (first.rank() != 2) {
@@ -112,6 +120,14 @@ public class LiquidLayer extends Layer {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
+        requireInputCount(inputs.length, 1, 2);
+        requireRank("signal", inputs[0].shape(), 3, 3);
+        if (inputs.length == 2) {
+            requireRank("deltas", inputs[1].shape(), 2, 2);
+            if (inputs[1].shapeAt(0) != inputs[0].shapeAt(0) || inputs[1].shapeAt(1) != inputs[0].shapeAt(1)) {
+                throw new IllegalArgumentException("LiquidLayer: deltas must match signal batch and timesteps");
+            }
+        }
         if (inputs.length < 1 || inputs.length > 2) {
             throw Commons.illegalArgument("Liquid expects 1 input (signal) plus an optional deltas input! Got: %s",
                 inputs.length);

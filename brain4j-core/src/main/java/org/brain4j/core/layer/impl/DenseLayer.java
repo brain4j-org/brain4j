@@ -74,16 +74,14 @@ public class DenseLayer extends Layer {
      */
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
+        requireInputCount(inputShapes.size(), 1, 1);
+        requireRank("input shape (without batch)", inputShapes.getFirst(), 1, Integer.MAX_VALUE);
         if (inputShapes.size() != 1) {
             throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
         }
 
         Shape inputShape = inputShapes.getFirst();
-        Shape inputBatch = inputShape.slice(0, -2);
-
-        int[] outShape = new int[inputShape.rank()];
-
-        inputBatch.copy(outShape);
+        int[] outShape = inputShape.dims().clone();
         outShape[outShape.length - 1] = config.outDimension;
 
         return List.of(Shape.of(outShape));
@@ -94,6 +92,8 @@ public class DenseLayer extends Layer {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
+        requireInputCount(inputs.length, 1, 1);
+        requireRank("input", inputs[0].shape(), 2, Integer.MAX_VALUE);
         Tensor input = inputs[0];
 
         if (input.rank() < 2) {

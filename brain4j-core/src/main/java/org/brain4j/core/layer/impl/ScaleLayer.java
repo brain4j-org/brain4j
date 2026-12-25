@@ -67,6 +67,7 @@ public class ScaleLayer extends Layer {
      */
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
+        requireInputCount(inputShapes.size(), 1, Integer.MAX_VALUE);
         return inputShapes;
     }
 
@@ -75,6 +76,10 @@ public class ScaleLayer extends Layer {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
+        requireInputCount(inputs.length, 1, Integer.MAX_VALUE);
+        for (Tensor input : inputs) {
+            requireRank("input", input.shape(), 1, Integer.MAX_VALUE);
+        }
         boolean scaleAll = config.enabledInputs == null;
 
         if (!scaleAll) {

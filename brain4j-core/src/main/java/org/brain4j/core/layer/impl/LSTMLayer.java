@@ -84,6 +84,8 @@ public class LSTMLayer extends Layer {
      */
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
+        requireInputCount(inputShapes.size(), 1, 1);
+        requireRank("input shape (without batch)", inputShapes.getFirst(), 2, 2);
         if (inputShapes.size() != 1) {
             throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
         }
@@ -106,15 +108,9 @@ public class LSTMLayer extends Layer {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
+        requireInputCount(inputs.length, 1, 1);
+        requireRank("input", inputs[0].shape(), 3, 3);
         Tensor input = inputs[0];
-
-        if (input.rank() > 3) {
-            throw Commons.illegalArgument("Expected input with rank <= 3 but got %s", input.rank());
-        }
-
-        while (input.rank() < 3) {
-            input = input.unsqueeze();
-        }
 
         int batch = input.shapeAt(0);
         int timesteps = input.shapeAt(1);

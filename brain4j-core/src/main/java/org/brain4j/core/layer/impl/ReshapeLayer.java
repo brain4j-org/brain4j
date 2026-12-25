@@ -55,6 +55,7 @@ public class ReshapeLayer extends Layer {
      */
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
+        requireInputCount(inputShapes.size(), 1, 1);
         if (inputShapes.size() != 1) {
             throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
         }
@@ -76,7 +77,18 @@ public class ReshapeLayer extends Layer {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
+        requireInputCount(inputs.length, 1, 1);
+        requireRank("input", inputs[0].shape(), 1, Integer.MAX_VALUE);
         Tensor input = inputs[0];
+
+        int sampleSize = 1;
+        for (int axis = 1; axis < input.rank(); axis++) {
+            sampleSize *= input.shapeAt(axis);
+        }
+        if (sampleSize != config.shape.size()) {
+            throw Commons.illegalArgument("ReshapeLayer: input sample size (%s) does not match target size (%s)",
+                sampleSize, config.shape.size());
+        }
 
         int[] inputShape = input.shape().dims();
         int[] newShape = new int[config.shape.rank() + 1];

@@ -62,7 +62,27 @@ public class ConcatLayer extends Layer {
      */
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
-        return List.of(Shape.concat(inputShapes.toArray(new Shape[0])));
+        requireInputCount(inputShapes.size(), 1, Integer.MAX_VALUE);
+        Shape first = inputShapes.getFirst();
+        int runtimeRank = first.rank() + 1;
+        int dimension = config.dimension < 0 ? config.dimension + runtimeRank : config.dimension;
+        if (dimension < 0 || dimension >= runtimeRank) {
+            throw new IllegalArgumentException("ConcatLayer: dimension is out of bounds, got " + config.dimension);
+        }
+        Shape result = first;
+        for (int i = 1; i < inputShapes.size(); i++) {
+            Shape next = inputShapes.get(i);
+            requireRank("input " + i + " shape (without batch)", next, first.rank(), first.rank());
+            for (int axis = 0; axis < first.rank(); axis++) {
+                if (axis != dimension - 1 && first.dim(axis) != next.dim(axis)) {
+                    throw new IllegalArgumentException("ConcatLayer: input " + i + " differs on axis " + (axis + 1));
+                }
+            }
+            if (dimension != 0) {
+                result = result.concat(next, dimension - 1);
+            }
+        }
+        return List.of(result);
     }
 
     /**
@@ -70,6 +90,22 @@ public class ConcatLayer extends Layer {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
+        requireInputCount(inputs.length, 1, Integer.MAX_VALUE);
+        Shape first = inputs[0].shape();
+        requireRank("input 0", first, 1, Integer.MAX_VALUE);
+        int dimension = config.dimension < 0 ? config.dimension + first.rank() : config.dimension;
+        if (dimension < 0 || dimension >= first.rank()) {
+            throw new IllegalArgumentException("ConcatLayer: dimension is out of bounds, got " + config.dimension);
+        }
+        for (int i = 1; i < inputs.length; i++) {
+            Shape next = inputs[i].shape();
+            requireRank("input " + i, next, first.rank(), first.rank());
+            for (int axis = 0; axis < first.rank(); axis++) {
+                if (axis != dimension && first.dim(axis) != next.dim(axis)) {
+                    throw new IllegalArgumentException("ConcatLayer: input " + i + " differs on axis " + axis);
+                }
+            }
+        }
         return new Tensor[] { Tensors.concat(List.of(inputs), config.dimension) };
     }
 

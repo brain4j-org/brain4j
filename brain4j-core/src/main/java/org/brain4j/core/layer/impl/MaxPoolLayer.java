@@ -55,6 +55,8 @@ public class MaxPoolLayer extends Layer {
      */
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
+        requireInputCount(inputShapes.size(), 1, 1);
+        requireRank("input shape (without batch)", inputShapes.getFirst(), 3, 3);
         if (inputShapes.size() != 1) {
             throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
         }
@@ -84,6 +86,8 @@ public class MaxPoolLayer extends Layer {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
+        requireInputCount(inputs.length, 1, 1);
+        requireRank("input", inputs[0].shape(), 4, 4);
         return tensors(inputs[0].maxPool(config.stride, config.windowHeight, config.windowWidth));
     }
 
