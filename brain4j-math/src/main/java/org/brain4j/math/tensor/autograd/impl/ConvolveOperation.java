@@ -1,14 +1,16 @@
 package org.brain4j.math.tensor.autograd.impl;
 
+import java.util.Arrays;
+
 import org.silicon.api.kernel.ComputeSize;
 
 import org.brain4j.math.Tensors;
-import org.brain4j.math.commons.Range;
 import org.brain4j.math.gpu.GpuContext;
 import org.brain4j.math.gpu.device.Device;
 import org.brain4j.math.gpu.kernel.KernelFactory;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.Operation;
+import org.brain4j.math.tensor.impl.CpuTensor;
 import org.brain4j.math.tensor.impl.GpuTensor;
 
 /**
@@ -31,7 +33,11 @@ public record ConvolveOperation(int stride) implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].copy().convolve(inputs[1].copy(), stride);
+        return operand(inputs[0]).convolve(operand(inputs[1]), stride);
+    }
+
+    private static Tensor operand(Tensor input) {
+        return input instanceof CpuTensor cpu ? cpu.detach() : input.copy();
     }
 
     /**
@@ -45,7 +51,7 @@ public record ConvolveOperation(int stride) implements Operation {
         Device device = resolveDevice(input, filter, gradOutput);
 
         if (device == null) {
-            return backwardCpu(gradOutput, input, filter);
+            return backwardCpu(gradOutput, operand(input), operand(filter));
         }
 
         return backwardGpu(
@@ -159,19 +165,19 @@ public record ConvolveOperation(int stride) implements Operation {
 
         int batchSize = inChannels * inHeight * inWidth;
         float[] gradInputData = gradInput.data();
+        float[] upstream = gradOutput.data();
+        int outputSize = numFilters * outHeight * outWidth;
+        Tensor filterRows = filter.reshape(numFilters, inChannels * filterHeight * filterWidth);
 
         for (int b = 0; b < batch; b++) {
-            Tensor inputBatch = input.slice(Range.point(b)).squeeze(0);
-            Tensor dOutBatch = gradOutput.slice(Range.point(b));
-
-            Tensor xCol = Tensors.im2col(inputBatch, filterHeight, filterWidth, stride);
-            Tensor wCol = filter.reshape(numFilters, inChannels * filterHeight * filterWidth);
-
-            Tensor dYCol = dOutBatch.reshape(numFilters, outHeight * outWidth);
+            Tensor xCol = Tensors.im2col(input, b, filterHeight, filterWidth, stride);
+            float[] gradient = Arrays.copyOfRange(upstream, b * outputSize, (b + 1) * outputSize);
+            Tensor dYCol = Tensors.create(new int[] {numFilters, outHeight * outWidth}, gradient);
             Tensor dWCol = dYCol.matmul(xCol.transpose());
-            gradFilter = gradFilter.add(dWCol.reshape(filter.shape().dims()));
+            gradFilter.addHere(dWCol.reshape(filterShape));
 
-            Tensor dXCol = wCol.transpose().matmul(dYCol);
+            // Compute one contiguous row per patch so col2im can consume the lazy transpose directly.
+            Tensor dXCol = dYCol.transpose().matmul(filterRows).transpose();
             Tensor dInputBatch = Tensors.col2im(
                 dXCol, inChannels, inHeight, inWidth, filterHeight, filterWidth, stride
             );

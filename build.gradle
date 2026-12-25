@@ -93,7 +93,7 @@ subprojects {
         options.release = javaVersion
     }
 
-    tasks.withType(Test).configureEach {
+    tasks.named("test", Test) {
         jvmArgs("--add-modules", "jdk.incubator.vector")
     }
 
@@ -105,6 +105,18 @@ subprojects {
     tasks.withType(JavaExec).configureEach {
         jvmArgs("--add-modules", "jdk.incubator.vector")
     }
+}
+
+configure([project(':brain4j-math'), project(':brain4j-core'), project(':brain4j-examples')]) {
+    def scalarTest = tasks.register('scalarTest', Test) {
+        group = 'verification'
+        description = 'Runs the tests without the optional Vector API.'
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        useJUnitPlatform()
+    }
+
+    check.dependsOn(scalarTest)
 }
 
 gradle.projectsEvaluated {
@@ -121,7 +133,7 @@ gradle.projectsEvaluated {
             // configuration not present, nothing to order
         }
 
-        ['compileJava', 'compileTestJava', 'test'].each { taskName ->
+        ['compileJava', 'compileTestJava', 'test', 'scalarTest'].each { taskName ->
             def task = sub.tasks.findByName(taskName)
 
             if (task != null) {

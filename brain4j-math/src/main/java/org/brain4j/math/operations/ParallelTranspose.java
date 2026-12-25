@@ -140,6 +140,11 @@ public class ParallelTranspose extends RecursiveAction {
         int dStride = params.dstStride[dim];
         int extent = params.dstShape[dim];
 
+        if (dim == params.dstShape.length - 1 && sStride == 1 && dStride == 1 && extent > 0) {
+            System.arraycopy(params.srcData, srcOffset, params.dstData, dstOffset, extent);
+            return;
+        }
+
         int s = srcOffset;
         int d = dstOffset;
 

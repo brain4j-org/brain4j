@@ -189,12 +189,13 @@ public abstract class Transformer<T extends Transformer<T>> extends Layer {
             );
         }
 
+        boolean applyDropout = cache.isTraining() && dropout.config().dropoutRate() != 0;
         Tensor x = input;
 
         x = norm1.forward(cache, x);
         x = attention.forward(cache, x);
 
-        if (cache.isTraining()) {
+        if (applyDropout) {
             x = dropout.forward(cache, x);
         }
 
@@ -216,7 +217,7 @@ public abstract class Transformer<T extends Transformer<T>> extends Layer {
 
         x = downProj.forward(cache, x);
 
-        if (cache.isTraining()) {
+        if (applyDropout) {
             x = dropout.forward(cache, x);
         }
 

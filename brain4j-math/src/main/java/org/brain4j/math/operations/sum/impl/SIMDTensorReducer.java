@@ -46,6 +46,23 @@ public class SIMDTensorReducer implements TensorReducer {
             innerSize *= shape[i];
         }
 
+        if (innerSize == 1) {
+            // Keep the original accumulation order for each contiguous row.
+            int offset = 0;
+
+            for (int row = 0; row < outerSize; row++) {
+                float sum = 0;
+
+                for (int i = 0; i < reducedSize; i++) {
+                    sum += data[offset++];
+                }
+
+                resultData[row] = sum;
+            }
+
+            return result;
+        }
+
         for (int outer = 0; outer < outerSize; outer++) {
             int baseOuter = outer * reducedSize * innerSize;
 
@@ -64,9 +81,7 @@ public class SIMDTensorReducer implements TensorReducer {
                 for (; inner < innerSize; inner++) {
                     resultData[outer * innerSize + inner] += data[base + inner];
                 }
-
             }
-
         }
 
         return result;

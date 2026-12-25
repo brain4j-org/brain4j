@@ -27,7 +27,6 @@ compileJava {
 
 test {
     useJUnitPlatform()
-    jvmArgs '--add-modules', 'jdk.incubator.vector'
 }
 
 tasks.register('benchmarkMatmul', JavaExec) {

@@ -5,7 +5,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import java.util.SplittableRandom;
-import java.util.concurrent.ForkJoinPool;
 import java.util.random.RandomGenerator;
 import java.util.stream.IntStream;
 
@@ -437,10 +436,36 @@ public class Tensors {
      * @return a 2D tensor of shape {@code [patchSize, totalPatches]}
      */
     public static Tensor im2col(Tensor input, int filterHeight, int filterWidth, int stride) {
-        int[] shape = input.shape().dims();
-        int channels = shape[0];
-        int inHeight = shape[1];
-        int inWidth = shape[2];
+        return im2col(input, 0, filterHeight, filterWidth, stride);
+    }
+
+    /**
+     * Extracts patches from one image without copying it out of the batch.
+     *
+     * @param input an image in CHW format or a batch in NCHW format
+     * @param image image index within the batch, or zero for a single image
+     * @param filterHeight convolution kernel height
+     * @param filterWidth convolution kernel width
+     * @param stride step between patches on both axes
+     * @return one column per patch, in spatial order
+     */
+    public static Tensor im2col(Tensor input, int image, int filterHeight, int filterWidth, int stride) {
+        if (input.rank() != 3 && input.rank() != 4) {
+            throw new IllegalArgumentException("Expected a CHW image or NCHW batch");
+        }
+
+        int batch = input.rank() == 4 ? input.shapeAt(0) : 1;
+        int channels = input.shapeAt(-3);
+        int inHeight = input.shapeAt(-2);
+        int inWidth = input.shapeAt(-1);
+
+        if (image < 0 || image >= batch) {
+            throw new IndexOutOfBoundsException("Invalid image index " + image);
+        }
+
+        if (stride <= 0 || filterHeight <= 0 || filterWidth <= 0 || filterHeight > inHeight || filterWidth > inWidth) {
+            throw new IllegalArgumentException("Expected a positive stride and a kernel that fits the image");
+        }
 
         int outHeight = (inHeight - filterHeight) / stride + 1;
         int outWidth = (inWidth - filterWidth) / stride + 1;
@@ -454,7 +479,7 @@ public class Tensors {
         Im2ColParams params = new Im2ColParams(
             inputData,
             resultData,
-            0,
+            image * channels * inHeight * inWidth,
             0,
             channels,
             inHeight,
@@ -465,11 +490,10 @@ public class Tensors {
             outWidth
         );
 
-        try (ForkJoinPool pool = ForkJoinPool.commonPool()) {
-            pool.invoke(new Im2ColTask(params, 0, totalPatches));
-        }
+        new Im2ColTask(params, 0, totalPatches, stride).invoke();
 
-        return Tensors.create(Shape.of(patchSize, totalPatches), resultData);
+        // Keep each patch contiguous while exposing one column per patch.
+        return Tensors.create(Shape.of(totalPatches, patchSize), resultData).transpose();
     }
 
     /**
@@ -510,7 +534,8 @@ public class Tensors {
 
         int outWidth = (inWidth - filterWidth) / stride + 1;
 
-        float[] colData = cols.data();
+        Tensor columns = cols instanceof CpuTensor cpu ? cpu.detach() : cols.copy();
+        float[] colData = columns.transpose().data();
         float[] imgData = new float[channels * inHeight * inWidth];
 
         for (int patchIdx = 0; patchIdx < totalPatches; patchIdx++) {

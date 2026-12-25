@@ -11,8 +11,6 @@ import org.brain4j.math.tensor.Tensor;
  */
 public class BroadcastAdd extends BaseBroadcast {
 
-    private static final VectorSpecies<Float> SPECIES = FloatVector.SPECIES_PREFERRED;
-
     /**
      * {@inheritDoc}
      */
@@ -28,19 +26,7 @@ public class BroadcastAdd extends BaseBroadcast {
      */
     @Override
     protected void sameShapeSimd(float[] a, float[] b) {
-        int bound = SPECIES.loopBound(a.length);
-        int i = 0;
-
-        for (; i < bound; i += SPECIES.length()) {
-            var va = FloatVector.fromArray(SPECIES, a, i);
-            var vb = FloatVector.fromArray(SPECIES, b, i);
-
-            va.add(vb).intoArray(a, i);
-        }
-
-        for (; i < a.length; i++) {
-            a[i] += b[i];
-        }
+        Simd.rows(a, b, 1, a.length);
     }
 
     /**
@@ -62,23 +48,7 @@ public class BroadcastAdd extends BaseBroadcast {
      */
     @Override
     protected void rowWiseSimd(float[] a, float[] b, int batch, int dim) {
-        int bound = SPECIES.loopBound(dim);
-
-        for (int r = 0; r < batch; r++) {
-            int off = r * dim;
-            int j = 0;
-
-            for (; j < bound; j += SPECIES.length()) {
-                var va = FloatVector.fromArray(SPECIES, a, off + j);
-                var vb = FloatVector.fromArray(SPECIES, b, j);
-
-                va.add(vb).intoArray(a, off + j);
-            }
-
-            for (; j < dim; j++) {
-                a[off + j] += b[j];
-            }
-        }
+        Simd.rows(a, b, batch, dim);
     }
 
     /**
@@ -111,33 +81,11 @@ public class BroadcastAdd extends BaseBroadcast {
      * {@inheritDoc}
      */
     @Override
-    protected void biasSimd(Tensor output, Tensor biasTensor) {
-        float[] out = output.data();
-        float[] bv = biasTensor.data();
-        int[] shape = output.shape().dims();
-
-        int batch = shape[0];
-        int filters = shape[1];
-        int hw = shape[2] * shape[3];
-        int strideB = filters * hw;
-        int bound = SPECIES.loopBound(hw);
-
-        for (int b = 0; b < batch; b++) {
-            for (int f = 0; f < filters; f++) {
-                int base = b * strideB + f * hw;
-                var vec = FloatVector.broadcast(SPECIES, bv[f]);
-                int i = 0;
-
-                for (; i < bound; i += SPECIES.length()) {
-                    var v = FloatVector.fromArray(SPECIES, out, base + i);
-
-                    v.add(vec).intoArray(out, base + i);
-                }
-
-                for (; i < hw; i++) {
-                    out[base + i] += bv[f];
-                }
-            }
+    protected void applyRow(float[] data, int offset, int width, float value) {
+        if (vector) {
+            Simd.applyRow(data, offset, width, value);
+        } else {
+            super.applyRow(data, offset, width, value);
         }
     }
 
@@ -147,5 +95,48 @@ public class BroadcastAdd extends BaseBroadcast {
     @Override
     protected float scalar(float a, float b) {
         return a + b;
+    }
+
+    /**
+     * Keeps Vector API references out of the scalar implementation.
+     */
+    private static final class Simd {
+
+        private static final VectorSpecies<Float> SPECIES = FloatVector.SPECIES_PREFERRED;
+
+        private static void rows(float[] a, float[] b, int batch, int dim) {
+            int bound = SPECIES.loopBound(dim);
+
+            for (int r = 0; r < batch; r++) {
+                int off = r * dim;
+                int j = 0;
+
+                for (; j < bound; j += SPECIES.length()) {
+                    var va = FloatVector.fromArray(SPECIES, a, off + j);
+                    var vb = FloatVector.fromArray(SPECIES, b, j);
+
+                    va.add(vb).intoArray(a, off + j);
+                }
+
+                for (; j < dim; j++) {
+                    a[off + j] += b[j];
+                }
+            }
+        }
+
+        private static void applyRow(float[] data, int offset, int width, float value) {
+            int i = 0;
+            int bound = SPECIES.loopBound(width);
+            var operand = FloatVector.broadcast(SPECIES, value);
+
+            for (; i < bound; i += SPECIES.length()) {
+                var current = FloatVector.fromArray(SPECIES, data, offset + i);
+                current.add(operand).intoArray(data, offset + i);
+            }
+
+            for (; i < width; i++) {
+                data[offset + i] += value;
+            }
+        }
     }
 }

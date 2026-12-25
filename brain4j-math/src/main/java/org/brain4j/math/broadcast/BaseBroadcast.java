@@ -47,14 +47,13 @@ public abstract class BaseBroadcast implements BroadcastOperation {
             int d0 = shapeA[0];
             int d1 = shapeA[1];
             int d2 = shapeA[2];
-            int total = d0 * d1 * d2;
 
             // [a, b, c] op [c] broadcasts the last axis across leading rows.
             if (shapeB.length == 1 && shapeA[2] == shapeB[0]) {
                 if (vector) {
-                    rowWiseSimd(aData, bData, total / d2, d2);
+                    rowWiseSimd(aData, bData, d0 * d1, d2);
                 } else {
-                    rowWise(aData, bData, total / d2, d2);
+                    rowWise(aData, bData, d0 * d1, d2);
                 }
 
                 return A;
@@ -120,7 +119,31 @@ public abstract class BaseBroadcast implements BroadcastOperation {
     /**
      * Applies the op with a convolutional bias tensor using SIMD.
      */
-    protected abstract void biasSimd(Tensor output, Tensor biasTensor);
+    protected void biasSimd(Tensor output, Tensor biasTensor) {
+        float[] data = output.data();
+        float[] bias = biasTensor.data();
+        int[] shape = output.shape().dims();
+        int width = shape[2] * shape[3];
+
+        for (int batch = 0; batch < shape[0]; batch++) {
+            for (int channel = 0; channel < shape[1]; channel++) {
+                int offset = (batch * shape[1] + channel) * width;
+                applyRow(data, offset, width, bias[channel]);
+            }
+        }
+    }
+
+    /**
+     * Combines a contiguous row with one broadcast value in place.
+     *
+     * @param offset index of the first element in the row
+     * @param width number of consecutive elements to update
+     */
+    protected void applyRow(float[] data, int offset, int width, float value) {
+        for (int i = offset; i < offset + width; i++) {
+            data[i] = scalar(data[i], value);
+        }
+    }
 
     /**
      * {@inheritDoc}
@@ -142,6 +165,15 @@ public abstract class BaseBroadcast implements BroadcastOperation {
 
         int total = A.elements();
         int[] stridesB = B.strides();
+
+        if (total == 0) {
+            return A;
+        }
+
+        if (aData != bData && applyContiguous(aData, bData, shapeA, shapeB, stridesB)) {
+            return A;
+        }
+
         int[] index = new int[shapeA.length];
 
         for (int i = 0; i < total; i++) {
@@ -161,6 +193,56 @@ public abstract class BaseBroadcast implements BroadcastOperation {
         }
 
         return A;
+    }
+
+    private boolean applyContiguous(float[] a, float[] b, int[] shapeA, int[] shapeB, int[] stridesB) {
+        int length = 1;
+
+        for (int i = shapeB.length - 1; i >= 0; i--) {
+            if (shapeB[i] != 1 && stridesB[i] != length) {
+                return false;
+            }
+
+            length *= shapeB[i];
+        }
+
+        if (length != b.length || length == 0) {
+            return false;
+        }
+
+        // A scalar or a last-axis reduction supplies one value per contiguous row.
+        int last = shapeA.length - 1;
+
+        if (length == 1 || (shapeB[shapeB.length - 1] == 1 && length * (long) shapeA[last] == a.length)) {
+            int width = a.length / length;
+
+            for (int row = 0; row < length; row++) {
+                applyRow(a, row * width, width, b[row]);
+            }
+
+            return true;
+        }
+
+        // Attention masks repeat a complete trailing matrix across batches and heads.
+        int first = 0;
+
+        while (shapeB[first] == 1) {
+            first++;
+        }
+
+        int start = shapeA.length - shapeB.length + first;
+
+        if (!Arrays.equals(shapeA, start, shapeA.length, shapeB, first, shapeB.length)) {
+            return false;
+        }
+
+        if (vector) {
+            rowWiseSimd(a, b, a.length / length, length);
+        } else {
+            rowWise(a, b, a.length / length, length);
+        }
+
+        return true;
     }
 
     /**

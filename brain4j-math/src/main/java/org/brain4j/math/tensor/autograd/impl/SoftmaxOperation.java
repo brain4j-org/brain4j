@@ -2,6 +2,7 @@ package org.brain4j.math.tensor.autograd.impl;
 
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.Operation;
+import org.brain4j.math.tensor.impl.CpuTensor;
 
 /**
  * Differentiable softmax over the last dimension.
@@ -23,7 +24,8 @@ public record SoftmaxOperation(double temperature) implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        return inputs[0].copy().softmax(temperature);
+        Tensor input = inputs[0] instanceof CpuTensor cpu ? cpu.detach() : inputs[0].copy();
+        return input.softmax(temperature);
     }
 
     /**

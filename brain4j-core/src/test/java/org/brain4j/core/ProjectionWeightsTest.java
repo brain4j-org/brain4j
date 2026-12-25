@@ -15,15 +15,18 @@ import org.brain4j.core.model.impl.Sequential;
 import org.brain4j.core.training.updater.impl.StochasticUpdater;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.data.StatesCache;
+import org.brain4j.math.gpu.device.DeviceUtils;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.impl.CpuTensor;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** Checks the physical layout of CPU projection weights throughout training and persistence. */
+/**
+ * Checks scalar and SIMD weight layouts throughout training and persistence.
+ */
 class ProjectionWeightsTest {
 
     @Test
@@ -52,7 +55,7 @@ class ProjectionWeightsTest {
         updater.postBatch();
         expected.subHere(update);
         assertSame(storage, weights.matrixData());
-        assertTrue(weights.transposed());
+        assertEquals(DeviceUtils.isSimdAvailable(), weights.transposed());
         assertArrayEquals(expected.data(), weights.copy().data());
         assertArrayEquals(Tensors.ones(3, 67).matmul(expected).data(),
             layer.forward(new StatesCache(), input).data(), 1e-5f);
@@ -63,15 +66,15 @@ class ProjectionWeightsTest {
         Sequential model = ModelLayout.of(Shape.of(67), new DenseLayer(11)).compile(42);
         Tensor weights = model.layers().getFirst().param("weights");
         Tensor copy = model.layers().getFirst().copy().param("weights");
-        assertTrue(copy.transposed());
+        assertEquals(DeviceUtils.isSimdAvailable(), copy.transposed());
         assertArrayEquals(weights.copy().data(), copy.data());
 
         File file = directory.resolve("projection.brain").toFile();
         BrainFormat format = new BrainFormat();
         format.serialize(model, file);
         Sequential restored = format.deserialize(file);
-        assertTrue(weights.transposed());
-        assertTrue(restored.layers().getFirst().param("weights").transposed());
+        assertEquals(DeviceUtils.isSimdAvailable(), weights.transposed());
+        assertEquals(DeviceUtils.isSimdAvailable(), restored.layers().getFirst().param("weights").transposed());
         Tensor input = Tensors.ones(5, 67);
         assertArrayEquals(model.predict(input).data(), restored.predict(input).data());
     }
