@@ -159,7 +159,7 @@ public class GraphConvLayer extends Layer {
             .matmul(weights)
             .add(bias);
 
-        return tensors(output.activate(config.activation), adjacency);
+        return tensors(output.activate(activation), adjacency);
     }
 
     /**
@@ -167,8 +167,17 @@ public class GraphConvLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        GraphConvLayer copy = new GraphConvLayer(config);
+        GraphConvLayer copy = new GraphConvLayer(config.outDimension, activation);
         copyParameters(copy);
         return copy;
+    }
+
+    /**
+     * Return the layer config.
+     *
+     * @return the output feature count and current activation
+     */
+    public Config config() {
+        return new Config(config.outDimension, activation);
     }
 }

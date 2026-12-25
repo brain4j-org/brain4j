@@ -24,6 +24,7 @@ import org.brain4j.core.codec.layer.ConvCodec;
 import org.brain4j.core.codec.layer.DenseCodec;
 import org.brain4j.core.codec.layer.DropoutCodec;
 import org.brain4j.core.codec.layer.EmbeddingCodec;
+import org.brain4j.core.codec.layer.GraphConvCodec;
 import org.brain4j.core.codec.layer.LSTMCodec;
 import org.brain4j.core.codec.layer.LiquidCodec;
 import org.brain4j.core.codec.layer.MaskedMultiHeadAttentionCodec;
@@ -72,7 +73,7 @@ public class LayerIO {
 
     static {
         LAYER_CODECS.put(
-            new DenseCodec(), new LiquidCodec(), new NormCodec(), new ReshapeCodec(), new ConvCodec(), new LSTMCodec(),
+            new DenseCodec(), new GraphConvCodec(), new LiquidCodec(), new NormCodec(), new ReshapeCodec(), new ConvCodec(), new LSTMCodec(),
             new DropoutCodec(), new MaxPoolCodec(), new RMSNormCodec(), new SqueezeCodec(), new SliceCodec(), new SelectCodec(),
             new ConcatCodec(), new EmbeddingCodec(), new PosEncodeCodec(), new MultiHeadAttentionCodec(),
             new MaskedMultiHeadAttentionCodec(), new TransformerEncoderCodec(), new TransformerDecoderCodec(),

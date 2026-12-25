@@ -17,23 +17,15 @@ import org.brain4j.math.commons.D2DFunction;
 import org.brain4j.math.commons.Range;
 import org.brain4j.math.tensor.autograd.AutogradContext;
 import org.brain4j.math.tensor.autograd.Operation;
-import org.brain4j.math.tensor.autograd.impl.ActivationOperation;
 import org.brain4j.math.tensor.autograd.impl.AddOperation;
 import org.brain4j.math.tensor.autograd.impl.ScalarArithmeticOperation;
-import org.brain4j.math.tensor.autograd.impl.ConcatOperation;
-import org.brain4j.math.tensor.autograd.impl.ConvolveOperation;
 import org.brain4j.math.tensor.autograd.impl.DivOperation;
 import org.brain4j.math.tensor.autograd.impl.GatherOperation;
 import org.brain4j.math.tensor.autograd.impl.LayerNormOperation;
-import org.brain4j.math.tensor.autograd.impl.MatMulOperation;
 import org.brain4j.math.tensor.autograd.impl.MaxPoolOperation;
 import org.brain4j.math.tensor.autograd.impl.MulOperation;
-import org.brain4j.math.tensor.autograd.impl.ReshapeOperation;
 import org.brain4j.math.tensor.autograd.impl.RMSNormOperation;
-import org.brain4j.math.tensor.autograd.impl.SliceOperation;
-import org.brain4j.math.tensor.autograd.impl.SqueezeOperation;
 import org.brain4j.math.tensor.autograd.impl.SubOperation;
-import org.brain4j.math.tensor.autograd.impl.TransposeOperation;
 
 /**
  * A multidimensional array that supports vectorized operations.
@@ -105,7 +97,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return array containing stride for each dimension
      */
     int[] strides();
-    
+
     /**
      * Converts the tensor data to a byte array.
      * @return a byte array
@@ -133,7 +125,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return the current tensor modified
      */
     Tensor set(float value, int... indices);
-    
+
     /**
      * Sets the value at the specified indices in the tensor.
      * @param value the value to set
@@ -189,14 +181,14 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return tensor on the target device
      */
     Tensor to(Object device);
-    
+
     /**
      * Adds another tensor in place. This mutation is not recorded by autograd.
      * @param other the tensor to add
      * @return the current tensor modified
      */
     Tensor addHere(Tensor other);
-    
+
     /**
      * Adds two tensors into a new result and records the operation if either input tracks gradients.
      * @param other the tensor to add
@@ -205,7 +197,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
     default Tensor add(Tensor other) {
         return usesGrad() || other.usesGrad() ? forward(new AddOperation(), other) : copy().addHere(other);
     }
-    
+
     /**
      * Adds a constant in place. This mutation is not recorded by autograd.
      * @param value the constant value to add
@@ -228,7 +220,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return the current tensor modified
      */
     Tensor subHere(Tensor other);
-    
+
     /**
      * Subtracts tensors into a new result and records the operation if either input tracks gradients.
      * @param other the tensor to subtract
@@ -237,7 +229,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
     default Tensor sub(Tensor other) {
         return usesGrad() || other.usesGrad() ? forward(new SubOperation(), other) : copy().subHere(other);
     }
-    
+
     /**
      * Subtracts a constant in place. This mutation is not recorded by autograd.
      * @param value the constant value to subtract
@@ -260,7 +252,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return the current tensor modified
      */
     Tensor mulHere(Tensor other);
-    
+
     /**
      * Multiplies tensors into a new result and records the operation if either input tracks gradients.
      * @param other the tensor to multiply
@@ -269,14 +261,14 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
     default Tensor mul(Tensor other) {
         return usesGrad() || other.usesGrad() ? forward(new MulOperation(), other) : copy().mulHere(other);
     }
-    
+
     /**
      * Multiplies by a constant in place. This mutation is not recorded by autograd.
      * @param value the constant value to multiply
      * @return a new tensor with the result
      */
     Tensor mulHere(double value);
-    
+
     /**
      * Multiplies by a constant into a new result, preserving gradient tracking.
      * @param value the constant value to multiply
@@ -292,7 +284,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return the current tensor modified
      */
     Tensor divHere(Tensor other);
-    
+
     /**
      * Divides tensors into a new result and records the operation if either input tracks gradients.
      * @param other the tensor to divide by
@@ -349,7 +341,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      */
     Tensor sqrtHere();
 
-    /** Returns the elementwise square root, recording autograd when needed. */
+    /**
+     * Returns the elementwise square root, recording autograd when needed.
+     */
     default Tensor sqrt() {
         return pow(0.5);
     }
@@ -432,7 +426,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      */
     Tensor layerNormHere(double epsilon);
 
-    /** Returns last-axis normalization and records its gradient. */
+    /**
+     * Returns last-axis normalization and records its gradient.
+     */
     default Tensor layerNorm(double epsilon) {
         Tensor average = mean(-1, true);
         Tensor centered = sub(average);
@@ -466,7 +462,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
         }
         return sub(other).pow(2).sum();
     }
-    
+
     /**
      * Squeezes the tensor by removing all dimensions which are equal to one.
      * @return the squeezed tensor
@@ -506,7 +502,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return the unsqueezed tensor
      */
     Tensor unsqueeze(int dimension);
-    
+
     /**
      * Computes a lazy-transposition of this tensor.
      * This operation has complexity O(1) if the normal matrix multiplication
@@ -515,7 +511,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return a new transposed tensor.
      */
     Tensor transpose();
-    
+
     /**
      * Computes a lazy-transposition of this tensor.
      * This operation has complexity O(1) if the normal matrix multiplication
@@ -532,29 +528,39 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return true if the tensor is transposed, false otherwise
      */
     boolean transposed();
-    /** Returns the sum of all elements as a differentiable scalar tensor. */
+    /**
+     * Returns the sum of all elements as a differentiable scalar tensor.
+     */
     default Tensor sum() {
         return flatten().sum(0, false);
     }
 
-    /** Returns the mean of all elements as a differentiable scalar tensor. */
+    /**
+     * Returns the mean of all elements as a differentiable scalar tensor.
+     */
     default Tensor mean() {
         return sum().div(elements());
     }
 
-    /** Returns the population variance as a differentiable scalar tensor. */
+    /**
+     * Returns the population variance as a differentiable scalar tensor.
+     */
     default Tensor variance() {
         Tensor centered = sub(mean());
         return centered.mul(centered).mean();
     }
 
-    /** Returns the global maximum as a differentiable scalar tensor. */
+    /**
+     * Returns the global maximum as a differentiable scalar tensor.
+     */
     default Tensor max() {
         var operation = new ExtremumOperation(true);
         return usesGrad() ? forward(operation) : operation.compute(this);
     }
 
-    /** Returns the global minimum as a differentiable scalar tensor. */
+    /**
+     * Returns the global minimum as a differentiable scalar tensor.
+     */
     default Tensor min() {
         var operation = new ExtremumOperation(false);
         return usesGrad() ? forward(operation) : operation.compute(this);
@@ -581,7 +587,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * The reduction is recorded when the input tracks gradients.
      */
     Tensor mean(int dim, boolean keepDim);
-    
+
     /**
      * Computes the variance of elements along the specified dimension.
      * @param dim the dimension along which to compute the mean, -1 to specify the last dimension
@@ -589,7 +595,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return a new tensor containing the variance along the specified dimension
      */
     Tensor variance(int dim, boolean keepDim);
-    
+
     /**
      * Computes the variance of elements along the specified dimension with a specified mean tensor.
      * @param mean a tensor representing the mean of this tensor.
@@ -608,7 +614,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      */
     Tensor sign();
 
-    /** Applies sign in place, without recording autograd. */
+    /**
+     * Applies sign in place, without recording autograd.
+     */
     Tensor signHere();
 
     /**
@@ -641,7 +649,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      */
     Tensor activate(Activation activation);
 
-    /** Applies the activation in place, without recording autograd. */
+    /**
+     * Applies the activation in place, without recording autograd.
+     */
     Tensor activateHere(Activation activation);
 
     /**
@@ -670,7 +680,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      */
     Tensor mapHere(D2DFunction function);
 
-    /** Maps to a new tensor. Supply a derivative when gradients are enabled. */
+    /**
+     * Maps to a new tensor. Supply a derivative when gradients are enabled.
+     */
     default Tensor map(D2DFunction function) {
         if (usesGrad()) {
             throw new IllegalStateException("A derivative is required to map a tensor that tracks gradients");
@@ -678,7 +690,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
         return copy().mapHere(function);
     }
 
-    /** Maps to a new tensor and records the supplied scalar derivative. */
+    /**
+     * Maps to a new tensor and records the supplied scalar derivative.
+     */
     default Tensor map(D2DFunction function, D2DFunction derivative) {
         return usesGrad() ? forward(new MapOperation(function, derivative))
             : copy().mapHere(function);
@@ -715,7 +729,7 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      * @return the current tensor
      */
     Tensor withGrad();
-    
+
     /**
      * Disables autograd for this tensor.
      * @return the current tensor
@@ -782,7 +796,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      */
     Tensor layerNorm(Tensor weight, Tensor bias, double epsilon);
 
-    /** Applies weighted layer normalization in place. */
+    /**
+     * Applies weighted layer normalization in place.
+     */
     Tensor layerNormHere(Tensor weight, Tensor bias, double epsilon);
 
     /**
@@ -793,7 +809,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      */
     Tensor rmsNorm(Tensor weight, double epsilon);
 
-    /** Applies RMS normalization in place. */
+    /**
+     * Applies RMS normalization in place.
+     */
     Tensor rmsNormHere(Tensor weight, double epsilon);
 
     /**
@@ -812,15 +830,15 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      */
     Tensor maxPool(int stride, int windowHeight, int windowWidth);
 
-    
-    
     /**
      * Flips the tensor by 180 degrees.
      * @return a new flipped tensor
      */
     Tensor flip();
 
-    /** Reverses all axes in place, without recording autograd. */
+    /**
+     * Reverses all axes in place, without recording autograd.
+     */
     Tensor flipHere();
 
     /**
@@ -836,10 +854,14 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      */
     Tensor softmax(double temperature);
 
-    /** Applies last-axis softmax in place, without recording autograd. */
+    /**
+     * Applies last-axis softmax in place, without recording autograd.
+     */
     Tensor softmaxHere(double temperature);
 
-    /** Applies softmax in place with temperature 1. */
+    /**
+     * Applies softmax in place with temperature 1.
+     */
     default Tensor softmaxHere() {
         return softmaxHere(1.0);
     }
@@ -863,7 +885,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
         return activateAuto(new ReLU());
     }
 
-    /** Applies relu in place without recording autograd. */
+    /**
+     * Applies relu in place without recording autograd.
+     */
     default Tensor reluHere() {
         return activateHere(new ReLU());
     }
@@ -876,7 +900,9 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
         return activateAuto(new Sigmoid());
     }
 
-    /** Applies sigmoid in place without recording autograd. */
+    /**
+     * Applies sigmoid in place without recording autograd.
+     */
     default Tensor sigmoidHere() {
         return activateHere(new Sigmoid());
     }
@@ -889,11 +915,13 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
         return activateAuto(new Tanh());
     }
 
-    /** Applies tanh in place without recording autograd. */
+    /**
+     * Applies tanh in place without recording autograd.
+     */
     default Tensor tanhHere() {
         return activateHere(new Tanh());
     }
-    
+
     /**
      * Moves this tensor back to CPU memory.
      * @return the tensor on CPU
