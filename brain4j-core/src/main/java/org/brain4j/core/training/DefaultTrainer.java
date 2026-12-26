@@ -264,7 +264,7 @@ public final class DefaultTrainer implements Trainer {
         monitors.forEach((k, x) -> x.onEvent(epochStart, this));
 
         Iterable<Batch> batchIterator = dataSource.batchIterator();
-        String taskName = Colored.renderText("Epoch <yellow>%s<white>/<yellow>%s ", index, total);
+        String taskName = Colored.renderText("Epoch <yellow>%s<white>/<yellow>%s ", index + 1, total);
 
         for (Batch batch : new ProgressBar<>(batchIterator, taskName)) {
             if (shouldStop()) {
