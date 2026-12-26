@@ -14,7 +14,8 @@ float gelu_forward_value(float x)
     float c = 0.044715f;
     float root2_over_pi = 0.7978845608f;
     float x3 = x * x * x;
-    float tanh_val = tanh(root2_over_pi * (x + c * x3));
+    // Metal tanh can overflow beyond the range where FP32 already rounds to +/-1.
+    float tanh_val = tanh(clamp(root2_over_pi * (x + c * x3), -10.0f, 10.0f));
     return 0.5f * x * (1.0f + tanh_val);
 }
 
@@ -25,7 +26,7 @@ float gelu_backward_value(float x)
     float x2 = x * x;
     float x3 = x2 * x;
     float tanh_arg = root2_over_pi * (x + c * x3);
-    float tanh_val = tanh(tanh_arg);
+    float tanh_val = tanh(clamp(tanh_arg, -10.0f, 10.0f));
     float sech2 = 1.0f - tanh_val * tanh_val;
     float term1 = 0.5f * (1.0f + tanh_val);
     float term2 = 0.5f * x * sech2 * root2_over_pi * (1.0f + 3.0f * c * x2);
