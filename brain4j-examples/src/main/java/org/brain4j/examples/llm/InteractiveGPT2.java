@@ -1,61 +1,97 @@
 package org.brain4j.examples.llm;
 
+import java.util.List;
 import java.util.Scanner;
 
-import org.brain4j.core.Brain4J;
+import org.brain4j.examples.ExampleDevice;
 import org.brain4j.transformers.LLMs;
 import org.brain4j.transformers.core.model.LanguageModel;
 import org.brain4j.transformers.core.model.SamplingConfig;
+import org.brain4j.transformers.tokenizers.model.Tokenizer;
 
 /**
- * Streams GPT-2 completions and reports throughput for each prompt.
+ * Streams independent GPT-2 text completions and reports throughput per prompt.
  */
 public class InteractiveGPT2 {
 
-    /**
-     * Starts the interactive session.
-     *
-     * @throws Exception if loading the model fails
-     */
-    public static void main(String[] args) throws Exception {
-        new InteractiveGPT2().start();
-    }
+    private static final String MODEL_ID = "openai-community/gpt2";
+    private static final int CONTEXT_SIZE = 1024;
+    private static final int MAX_NEW_TOKENS = 64;
 
     /**
-     * Reads prompts until the user enters {@code /exit}.
+     * Runs the example on the CPU or on the first GPU with {@code --gpu}.
      *
-     * @throws Exception if loading the model fails
+     * @throws Exception if the model cannot be loaded
      */
-    public void start() throws Exception {
-        LanguageModel languageModel = LLMs.loadModel("openai-community/gpt2-large", Brain4J.firstDevice().orElse(null));
-        Scanner scanner = new Scanner(System.in);
+    public static void main(String[] args) throws Exception {
+        try (ExampleDevice target = ExampleDevice.open(args)) {
+            LanguageModel model = LLMs.loadModel(MODEL_ID, target.device());
+            readPrompts(model, new Scanner(System.in));
+        }
+    }
+
+    private static void readPrompts(LanguageModel model, Scanner input) {
+        System.out.println("Enter the beginning of a sentence. Each line starts a new completion.");
+        System.out.println("Type /exit to quit.");
 
         while (true) {
             System.out.print(">>> ");
-            String prompt = scanner.nextLine();
+            System.out.flush();
 
-            if (prompt.equals("/exit")) {
-                break;
+            if (!input.hasNextLine()) {
+                System.out.println();
+                return;
             }
 
-            int length = 32;
+            String prompt = input.nextLine().strip();
 
-            SamplingConfig config = SamplingConfig.builder()
-                .maxLength(length)
-                .setTemperature(0.0)
-                .build();
+            if (prompt.equals("/exit")) {
+                return;
+            }
 
-            int[] generated = {0};
-            long start = System.nanoTime();
-
-            languageModel.chat(prompt, config, token -> {
-                generated[0]++;
-                System.out.print(token);
-            });
-
-            double seconds = (System.nanoTime() - start) / 1e9;
-            System.out.println();
-            System.out.printf("%d tokens in %.3f s (%.2f tokens/s)%n", generated[0], seconds, generated[0] / seconds);
+            if (!prompt.isEmpty()) {
+                complete(model, prompt);
+            }
         }
+    }
+
+    private static void complete(LanguageModel model, String prompt) {
+        Tokenizer tokenizer = model.tokenizer();
+        List<String> tokens = tokenizer.splitTokens(prompt);
+        int remaining = CONTEXT_SIZE - tokens.size();
+
+        if (remaining <= 0) {
+            System.out.printf("Please use fewer than %d prompt tokens.%n", CONTEXT_SIZE);
+            return;
+        }
+
+        if (!tokenizer.vocab().keySet().containsAll(tokens)) {
+            System.out.println("The tokenizer could not encode this prompt. Try plain English text.");
+            return;
+        }
+
+        SamplingConfig config = SamplingConfig.builder()
+            .maxLength(Math.min(MAX_NEW_TOKENS, remaining))
+            .setTemperature(0.0)
+            .build();
+
+        String endToken = tokenizer.decode(tokenizer.eosTokenId());
+        int[] generated = {0};
+        System.out.print(prompt);
+        long start = System.nanoTime();
+
+        model.chat(prompt, config, token -> {
+            generated[0]++;
+
+            if (!token.equals(endToken)) {
+                System.out.print(token);
+                System.out.flush();
+            }
+        });
+
+        double seconds = (System.nanoTime() - start) / 1e9;
+        String unit = generated[0] == 1 ? "token" : "tokens";
+        System.out.printf("%n%d %s in %.3f s (%.2f tokens/s)%n%n",
+            generated[0], unit, seconds, generated[0] / seconds);
     }
 }
