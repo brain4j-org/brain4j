@@ -46,7 +46,24 @@ public class LanguageModel implements InferenceProvider {
         this.config = config;
     }
     
+    /**
+     * Loads the checkpoint for CPU inference.
+     *
+     * @return this model
+     * @throws IOException if a model file cannot be read
+     */
     public LanguageModel compile() throws IOException {
+        return compile(null);
+    }
+
+    /**
+     * Loads projection weights directly onto the target device.
+     *
+     * @param device initialized GPU, or {@code null} for CPU
+     * @return this model
+     * @throws IOException if a model file cannot be read
+     */
+    public LanguageModel compile(Device device) throws IOException {
         this.tokenizer = new BytePairTokenizer();
         
         ModelFile configFile = findOrThrow("config.json", "config.json was not found!");
@@ -60,18 +77,25 @@ public class LanguageModel implements InferenceProvider {
         tokenizer.setBosTokenId(config.get("bos_token_id").asInt());
         tokenizer.setEosTokenId(config.get("eos_token_id").asInt());
         
-        Map<String, Tensor> weights = SafeTensors.load(weightsFile.path());
         ArchitectureAdapter adapter = ArchitectureRegistry.findAdapter(modelType);
+        Map<String, Tensor> weights = SafeTensors.load(weightsFile.path(),
+            (name, tensor) -> adapter.prepareWeight(name, tensor, device));
         this.model = adapter.buildModel(config, weights);
 
-        return this;
+        return device == null ? this : to(device);
     }
     
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String chat(String prompt) {
         return chat(prompt, SamplingConfig.defaultConfig());
     }
     
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String chat(String prompt, SamplingConfig config) {
         return chat(prompt, config, x -> {});
@@ -133,6 +157,21 @@ public class LanguageModel implements InferenceProvider {
         return topTokens[config.random().nextInt(topTokens.length)];
     }
 
+    /**
+     * Moves the compiled model to the target device.
+     *
+     * @param device target GPU, or null for CPU
+     * @return this model
+     */
+    public LanguageModel to(Device device) {
+        Objects.requireNonNull(model, "Model has not been compiled!");
+        model = model.to(device);
+        return this;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public LanguageModel fork(Device device) {
         Objects.requireNonNull(model, "Model has not been compiled!");
@@ -140,6 +179,7 @@ public class LanguageModel implements InferenceProvider {
 
         LanguageModel languageModel = new LanguageModel(id, info, files, config);
         languageModel.model = model.fork(device);
+        languageModel.tokenizer = tokenizer;
         return languageModel;
     }
 

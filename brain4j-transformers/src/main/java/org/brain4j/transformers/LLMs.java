@@ -1,9 +1,10 @@
 package org.brain4j.transformers;
 
-import org.brain4j.transformers.tokenizers.model.Tokenizer;
+import org.brain4j.math.gpu.device.Device;
 import org.brain4j.transformers.core.loader.ModelLoader;
 import org.brain4j.transformers.core.loader.config.LoadConfig;
 import org.brain4j.transformers.core.model.LanguageModel;
+import org.brain4j.transformers.tokenizers.model.Tokenizer;
 
 /**
  * Convenience static helpers for loading LLM models and tokenizers.
@@ -29,8 +30,19 @@ public class LLMs {
      * @throws Exception if loading or compilation fails
      */
     public static LanguageModel loadModel(String modelId) throws Exception {
+        return loadModel(modelId, null);
+    }
+
+    /**
+     * Loads and compiles a model for the selected device.
+     *
+     * @param device initialized GPU, or {@code null} for CPU
+     * @return the compiled model
+     * @throws Exception if loading or compilation fails
+     */
+    public static LanguageModel loadModel(String modelId, Device device) throws Exception {
         try (ModelLoader loader = new ModelLoader()) {
-            return loader.loadModel(modelId, LoadConfig.defaultConfig()).compile();
+            return loader.loadModel(modelId, LoadConfig.defaultConfig()).compile(device);
         } catch (Exception e) {
             throw new Exception("Failed to load model: " + modelId, e);
         }

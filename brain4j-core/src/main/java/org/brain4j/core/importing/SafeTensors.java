@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -100,8 +101,19 @@ public class SafeTensors {
      * @throws IOException if reading or parsing fails
      */
     public static Map<String, Tensor> load(Path path) throws IOException {
+        return load(path, (name, tensor) -> tensor);
+    }
+
+    /**
+     * Converts each tensor as it is read so that only one source buffer is needed at a time.
+     *
+     * @param transform receives the parameter name and its decoded tensor
+     * @return the converted weights by name
+     * @throws IOException if reading or parsing fails
+     */
+    public static Map<String, Tensor> load(Path path, BiFunction<String, Tensor, Tensor> transform) throws IOException {
         try (FileChannel channel = FileChannel.open(path, READ)) {
-            return load(channel);
+            return load(channel, transform);
         }
     }
 
@@ -117,7 +129,7 @@ public class SafeTensors {
         return load(buffer);
     }
 
-    private static Map<String, Tensor> load(FileChannel channel) throws IOException {
+    private static Map<String, Tensor> load(FileChannel channel, BiFunction<String, Tensor, Tensor> transform) throws IOException {
         long fileSize = channel.size();
 
         if (fileSize < 8) {
@@ -146,7 +158,7 @@ public class SafeTensors {
         headerBuffer.flip();
 
         JsonNode header = MAPPER.readTree(headerBuffer.array());
-        return loadTensors(header, baseDataOffset, fileSize, (start, byteLength, elements, dtype) -> {
+        return loadTensors(header, baseDataOffset, fileSize, transform, (start, byteLength, elements, dtype) -> {
             ByteBuffer slice = channel.map(READ_ONLY, baseDataOffset + start, byteLength)
                 .order(ByteOrder.LITTLE_ENDIAN);
 
@@ -180,7 +192,7 @@ public class SafeTensors {
         long baseDataOffset = 8L + headerLength;
         int limit = buffer.limit();
 
-        return loadTensors(header, baseDataOffset, limit, (start, byteLength, elements, dtype) -> {
+        return loadTensors(header, baseDataOffset, limit, (name, tensor) -> tensor, (start, byteLength, elements, dtype) -> {
             int pos = Math.toIntExact(baseDataOffset + start);
             int end = Math.toIntExact(baseDataOffset + start + byteLength);
 
@@ -197,6 +209,7 @@ public class SafeTensors {
         JsonNode header,
         long baseDataOffset,
         long totalSize,
+        BiFunction<String, Tensor, Tensor> transform,
         TensorReader reader
     ) {
         Map<String, Tensor> weights = new HashMap<>();
@@ -251,7 +264,7 @@ public class SafeTensors {
                 throw new RuntimeException("Failed to read tensor: " + name, e);
             }
 
-            weights.put(name, Tensors.create(shape, values));
+            weights.put(name, transform.apply(name, Tensors.create(shape, values)));
         });
 
         return weights;

@@ -38,6 +38,14 @@ public class GPT2Adapter implements ArchitectureAdapter {
         return modelType.equals("gpt2");
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public boolean isProjection(String name) {
+        return name.endsWith("c_fc.weight") || name.endsWith("c_proj.weight") || name.endsWith("c_attn.weight");
+    }
+
     private static Tensor findContaining(String text, Map<String, Tensor> weights) {
         Map.Entry<String, Tensor> entry = weights.entrySet()
             .stream()
