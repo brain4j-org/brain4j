@@ -57,17 +57,17 @@ public record Sequential(Graph graph, ModelLayout layout, Device device, List<La
      */
     @Override
     public Tensor[] predict(StatesCache cache, Tensor... inputs) {
-        if (device != null && !cache.isTraining()) {
-            device.createResources();
+        if (device == null || cache.isTraining()) {
+            return graph.predict(cache, inputs);
         }
 
-        Tensor[] out = graph.predict(cache, inputs);
+        device.createResources();
 
-        if (device != null && !cache.isTraining()) {
+        try {
+            return graph.predict(cache, inputs);
+        } finally {
             device.closeResources();
         }
-
-        return out;
     }
 
     /**

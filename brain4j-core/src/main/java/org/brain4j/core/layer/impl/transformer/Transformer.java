@@ -17,6 +17,7 @@ import org.brain4j.math.activation.Activation;
 import org.brain4j.math.activation.impl.GELU;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.data.StatesCache;
+import org.brain4j.math.gpu.device.Device;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.weightsinit.impl.UniformXavierInit;
@@ -298,8 +299,27 @@ public abstract class Transformer<T extends Transformer<T>> extends Layer {
      * {@inheritDoc}
      */
     @Override
+    public Layer to(Device device) {
+        norm1.to(device);
+        attention.to(device);
+        norm2.to(device);
+        upProj.to(device);
+        downProj.to(device);
+
+        if (gateProj != null) {
+            gateProj.to(device);
+        }
+
+        return super.to(device);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public T copy() {
         T copy = copyBlock();
+        copyParameters(copy);
 
         copy.norm1 = norm1.copy();
         copy.norm2 = norm2.copy();

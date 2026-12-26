@@ -1380,17 +1380,13 @@ public class GpuTensor extends BaseTensor {
     }
 
     private float[] contiguousData() {
-        int size = elements();
-        float[] raw = new float[size];
-        dataBuffer.get(raw);
-
-        float[] contiguous = new float[size];
+        float[] raw = data();
 
         if (Arrays.equals(strides, Tensors.computeStrides(shape))) {
-            System.arraycopy(raw, 0, contiguous, 0, size);
-            return contiguous;
+            return raw;
         }
 
+        float[] contiguous = new float[size];
         int rank = shape.length;
         int[] indices = new int[rank];
 
