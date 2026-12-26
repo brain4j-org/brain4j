@@ -2,6 +2,7 @@ package org.brain4j.math.tensor.impl;
 
 import java.util.Arrays;
 
+import org.silicon.api.backend.BackendType;
 import org.silicon.api.device.ComputeBuffer;
 import org.silicon.api.function.ComputeModule;
 import org.silicon.api.kernel.ComputeSize;
@@ -250,6 +251,7 @@ public class GpuTensor extends BaseTensor {
     public static void initKernels(Device device) {
         try {
             SlangCompiler compiler = new SlangCompiler(device.context());
+            String shaderRoot = device.context().backendType() == BackendType.METAL ? "shaders/metal/" : "shaders/";
 
             String[] activationKernels = {
                 "activation_forward", "activation_backward",
@@ -262,7 +264,7 @@ public class GpuTensor extends BaseTensor {
             };
 
             for (String k : activationKernels) {
-                ComputeModule m = compiler.compileFromResource("shaders/activations/" + k + ".slang");
+                ComputeModule m = compiler.compileFromResource(shaderRoot + "activations/" + k + ".slang");
                 GpuContext.storeModule(device, "activations_" + k, m);
                 GpuContext.register(device, k, m);
             }
@@ -278,7 +280,7 @@ public class GpuTensor extends BaseTensor {
             };
 
             for (String k : tensorOpsKernels) {
-                ComputeModule m = compiler.compileFromResource("shaders/tensor_ops/" + k + ".slang");
+                ComputeModule m = compiler.compileFromResource(shaderRoot + "tensor_ops/" + k + ".slang");
                 GpuContext.storeModule(device, "tensor_ops_" + k, m);
                 GpuContext.register(device, k, m);
             }
@@ -289,7 +291,7 @@ public class GpuTensor extends BaseTensor {
             };
 
             for (String k : scalarKernels) {
-                ComputeModule m = compiler.compileFromResource("shaders/elementary_ops/" + k + ".slang");
+                ComputeModule m = compiler.compileFromResource(shaderRoot + "elementary_ops/" + k + ".slang");
                 GpuContext.storeModule(device, "elementary_ops_" + k, m);
                 GpuContext.register(device, k, m);
             }
@@ -301,7 +303,7 @@ public class GpuTensor extends BaseTensor {
             };
 
             for (String k : gradientClipKernels) {
-                ComputeModule m = compiler.compileFromResource("shaders/gradient_clippers/" + k + ".slang");
+                ComputeModule m = compiler.compileFromResource(shaderRoot + "gradient_clippers/" + k + ".slang");
                 GpuContext.storeModule(device, "gradient_clippers_" + k, m);
                 GpuContext.register(device, k, m);
             }
@@ -312,12 +314,12 @@ public class GpuTensor extends BaseTensor {
             };
 
             for (String k : convolutionKernels) {
-                ComputeModule m = compiler.compileFromResource("shaders/convolution/" + k + ".slang");
+                ComputeModule m = compiler.compileFromResource(shaderRoot + "convolution/" + k + ".slang");
                 GpuContext.storeModule(device, "convolution_" + k, m);
                 GpuContext.register(device, k, m);
             }
 
-            ComputeModule complexM = compiler.compileFromResource("shaders/complex_ops/complex_pointwise_mul.slang");
+            ComputeModule complexM = compiler.compileFromResource(shaderRoot + "complex_ops/complex_pointwise_mul.slang");
             GpuContext.storeModule(device, "complex_ops", complexM);
             GpuContext.register(device, "complex_pointwise_mul", complexM);
 
@@ -328,7 +330,7 @@ public class GpuTensor extends BaseTensor {
             };
 
             for (String k : flashAttentionKernels) {
-                ComputeModule m = compiler.compileFromResource("shaders/flash_attention/" + k + ".slang");
+                ComputeModule m = compiler.compileFromResource(shaderRoot + "flash_attention/" + k + ".slang");
                 GpuContext.storeModule(device, "flash_attention_" + k, m);
                 GpuContext.register(device, k, m);
             }
@@ -336,7 +338,7 @@ public class GpuTensor extends BaseTensor {
             String[] poolingKernels = { "max_pool_forward", "max_pool_backward" };
 
             for (String k : poolingKernels) {
-                ComputeModule m = compiler.compileFromResource("shaders/pooling/" + k + ".slang");
+                ComputeModule m = compiler.compileFromResource(shaderRoot + "pooling/" + k + ".slang");
                 GpuContext.storeModule(device, "pooling_" + k, m);
                 GpuContext.register(device, k, m);
             }

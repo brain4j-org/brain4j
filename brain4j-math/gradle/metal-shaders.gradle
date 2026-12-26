@@ -1,0 +1,51 @@
+// Silicon binds packed scalars at Metal buffer 0, followed by resources in declaration order.
+// CUDA needs the original entry point arguments, so only transform the Metal resources.
+class MetalShaderBindings extends FilterReader {
+
+    MetalShaderBindings(Reader source) {
+        super(new StringReader(bindParameters(source.text)))
+    }
+
+    private static String bindParameters(String source) {
+        def entry = source =~ /(?s)(\[shader\("compute"\)\]\s*(?:\[numthreads\([^]]+\)\]\s*)?void\s+\w+\s*\()([^()]*)\)/
+
+        if (!entry.find()) {
+            throw new GradleException('Expected a Slang compute entry point')
+        }
+
+        def inputs = []
+        def scalars = []
+        def buffers = []
+
+        for (String arg : entry.group(2).split(',')) {
+            String parameter = arg.trim()
+
+            if (!parameter.startsWith('uniform ')) {
+                inputs.add(parameter)
+            } else if (parameter ==~ /uniform (RW)?StructuredBuffer<\w+>\s+\w+/) {
+                buffers.add(parameter.substring(8) + ';')
+            } else if (parameter ==~ /uniform (int|float)\s+\w+/) {
+                scalars.add('    ' + parameter.substring(8) + ';')
+            } else {
+                throw new GradleException("Unsupported Metal parameter: " + parameter)
+            }
+        }
+
+        if (scalars.empty || buffers.empty) {
+            return source
+        }
+
+        String bindings = 'cbuffer Parameters\n{\n' + scalars.join('\n') + '\n};\n' + buffers.join('\n')
+        return source.substring(0, entry.start()) + bindings + '\n\n' +
+            entry.group(1) + inputs.join(', ') + ')' + source.substring(entry.end())
+    }
+}
+
+tasks.named('processResources') {
+    from('src/main/resources/shaders') {
+        include '**/*.slang'
+        into 'shaders/metal'
+        filteringCharset = 'UTF-8'
+        filter(MetalShaderBindings)
+    }
+}

@@ -3,6 +3,8 @@ plugins {
     alias libs.plugins.shadowJar
 }
 
+apply from: 'gradle/metal-shaders.gradle'
+
 dependencies {
     implementation libs.jacksonDatabind
 
