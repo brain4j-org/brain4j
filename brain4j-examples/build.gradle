@@ -29,3 +29,24 @@ dependencies {
 test {
     useJUnitPlatform()
 }
+
+tasks.register('runMnist', JavaExec) {
+    group = 'application'
+    description = 'Trains and evaluates a handwritten digit classifier.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.brain4j.examples.mnist.TestMNIST'
+    maxHeapSize = '2g'
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
+tasks.register('runGpt2', JavaExec) {
+    group = 'application'
+    description = 'Streams GPT-2 completions for prompts read from standard input.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.brain4j.examples.llm.InteractiveGPT2'
+    standardInput = System.in
+    maxHeapSize = '2g'
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}

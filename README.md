@@ -35,6 +35,35 @@ dependencies {
 
 See the [installation guide](https://github.com/brain4j-org/brain4j/wiki/Installation) for more information.
 
+# Run the examples
+
+Run these commands from the repository root with JDK 22 installed. Both examples use the CPU by default.
+They contact Hugging Face for metadata and cache downloads under `~/.cache/brain4j`.
+
+### Train a digit classifier
+
+```sh
+./gradlew -q :brain4j-examples:runMnist
+```
+
+[TestMNIST](brain4j-examples/src/main/java/org/brain4j/examples/mnist/TestMNIST.java)
+trains a dense network for five epochs on 56,000 MNIST images. It reports accuracy and cross-entropy
+on the remaining 14,000 images. This example uses a custom 80/20 split.
+
+### Complete text with GPT-2
+
+```sh
+./gradlew -q :brain4j-examples:runGpt2
+```
+
+[InteractiveGPT2](brain4j-examples/src/main/java/org/brain4j/examples/llm/InteractiveGPT2.java)
+loads [GPT-2 base](https://huggingface.co/openai-community/gpt2) (about 550 MB).
+At the `>>>` prompt, try `Once upon a time in a small village`. Each line starts an independent
+completion of up to 64 new tokens within the 1,024-token context window. Type `/exit` to quit.
+
+To run either example on the first available GPU, install the Slang compiler (`slangc`) and
+use a supported Metal or CUDA device. Append `--args='--gpu'` to the command.
+
 # Documentation
 
 The 3.0 documentation can be found [here](https://docs.brain4j.org).
