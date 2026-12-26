@@ -1,31 +1,38 @@
 package org.brain4j.transformers.core.architecture.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import org.brain4j.core.layer.Layer;
-import org.brain4j.core.layer.impl.DenseLayer;
-import org.brain4j.core.layer.impl.NormLayer;
-import org.brain4j.core.layer.impl.transformer.EmbeddingLayer;
-import org.brain4j.core.layer.impl.transformer.Transformer;
-import org.brain4j.core.layer.impl.transformer.attention.MaskedMultiHeadAttention;
-import org.brain4j.core.layer.impl.transformer.attention.MultiHeadAttention;
-import org.brain4j.core.layer.impl.transformer.PosEncodeLayer;
-import org.brain4j.core.model.Model;
-import org.brain4j.core.model.ModelLayout;
-import org.brain4j.transformers.core.architecture.ArchitectureAdapter;
-import org.brain4j.math.Tensors;
-import org.brain4j.math.commons.Commons;
-import org.brain4j.math.data.StatesCache;
-import org.brain4j.math.tensor.Shape;
-import org.brain4j.math.tensor.Tensor;
-import org.brain4j.math.commons.Range;
-import org.brain4j.math.activation.impl.GELU;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.random.RandomGenerator;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import org.brain4j.core.layer.Layer;
+import org.brain4j.core.layer.impl.DenseLayer;
+import org.brain4j.core.layer.impl.NormLayer;
+import org.brain4j.core.layer.impl.transformer.EmbeddingLayer;
+import org.brain4j.core.layer.impl.transformer.PosEncodeLayer;
+import org.brain4j.core.layer.impl.transformer.Transformer;
+import org.brain4j.core.layer.impl.transformer.attention.MaskedMultiHeadAttention;
+import org.brain4j.core.layer.impl.transformer.attention.MultiHeadAttention;
+import org.brain4j.core.model.Model;
+import org.brain4j.core.model.ModelLayout;
+import org.brain4j.math.Tensors;
+import org.brain4j.math.activation.impl.GELU;
+import org.brain4j.math.commons.Commons;
+import org.brain4j.math.commons.Range;
+import org.brain4j.math.data.StatesCache;
+import org.brain4j.math.tensor.Shape;
+import org.brain4j.math.tensor.Tensor;
+import org.brain4j.transformers.core.architecture.ArchitectureAdapter;
+
+/**
+ * Builds a GPT-2 decoder with shared token embedding and vocabulary weights.
+ */
 public class GPT2Adapter implements ArchitectureAdapter {
+
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean supports(String modelType) {
         return modelType.equals("gpt2");
@@ -38,11 +45,16 @@ public class GPT2Adapter implements ArchitectureAdapter {
             .findFirst()
             .orElse(null);
 
-        if (entry == null) return null;
+        if (entry == null) {
+            return null;
+        }
 
         return entry.getValue();
     }
     
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Model buildModel(JsonNode config, Map<String, Tensor> weights) {
         int layers = config.get("n_layer").asInt();
@@ -56,18 +68,23 @@ public class GPT2Adapter implements ArchitectureAdapter {
         Tensor embedding = findContaining("wte.weight", weights); // embedding  -> [vocab, dim]
         Tensor posEncode = findContaining("wpe.weight", weights); // pos encode -> [length, dim]
 
-        if (embedding == null) throw Commons.illegalState("Unable to find embeddings!");
-        if (posEncode == null) throw Commons.illegalState("Unable to find positional encoding!");
+        if (embedding == null) {
+            throw Commons.illegalState("Unable to find embeddings!");
+        }
+
+        if (posEncode == null) {
+            throw Commons.illegalState("Unable to find positional encoding!");
+        }
 
         EmbeddingLayer embeddingLayer = new EmbeddingLayer(vocabSize, embeddingDim);
-        DenseLayer vocabLayer = new DenseLayer(0);
+        DenseLayer vocabLayer = new DenseLayer(vocabSize);
         PosEncodeLayer posEncodeLayer = new PosEncodeLayer(context, embeddingDim, posEncode);
 
         embeddingLayer.registerParam("weights", embedding);
-        embeddingLayer.registerParam("bias", Tensors.zeros(embedding.elements()));
 
+        // GPT-2 ties the projection to the token embeddings and has no learned output bias.
         vocabLayer.registerParam("weights", embedding.transpose());
-        vocabLayer.registerParam("bias", Tensors.zeros(embedding.elements()));
+        vocabLayer.registerParam("bias", Tensors.zeros(vocabSize));
 
         layout.add(embeddingLayer.freeze());
         layout.add(posEncodeLayer.freeze());
@@ -90,8 +107,8 @@ public class GPT2Adapter implements ArchitectureAdapter {
         normLayer.registerParam("bias", lnBeta);
         
         layout.add(normLayer.freeze());
-        layout.add(vocabLayer.freeze());
         layout.add(selectionLayer.freeze());
+        layout.add(vocabLayer.freeze());
 
         return layout.build().compile();
     }
@@ -166,7 +183,9 @@ public class GPT2Adapter implements ArchitectureAdapter {
 
         @Override
         public Tensor[] forward(StatesCache cache, Tensor... inputs) {
-            if (cache.isTraining()) return inputs;
+            if (cache.isTraining()) {
+                return inputs;
+            }
 
             Tensor input = inputs[0]; // [batch, seq_len, dim]
             int seqLength = input.shapeAt(1);

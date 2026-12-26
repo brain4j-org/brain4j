@@ -1,30 +1,31 @@
 package org.brain4j.transformers.core.model;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import org.brain4j.core.importing.SafeTensors;
-import org.brain4j.core.model.Model;
-import org.brain4j.transformers.tokenizers.impl.BytePairTokenizer;
-import org.brain4j.transformers.tokenizers.model.Tokenizer;
-import org.brain4j.transformers.api.ModelFile;
-import org.brain4j.transformers.api.ModelInfo;
-import org.brain4j.transformers.core.architecture.ArchitectureAdapter;
-import org.brain4j.transformers.core.architecture.ArchitectureRegistry;
-import org.brain4j.math.Tensors;
-import org.brain4j.math.activation.impl.Softmax;
-import org.brain4j.math.data.StatesCache;
-import org.brain4j.math.gpu.device.Device;
-import org.brain4j.math.tensor.Tensor;
-
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Random;
 import java.util.function.Consumer;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import org.brain4j.core.importing.SafeTensors;
+import org.brain4j.core.model.Model;
+import org.brain4j.math.Tensors;
+import org.brain4j.math.data.StatesCache;
+import org.brain4j.math.gpu.device.Device;
+import org.brain4j.math.tensor.Tensor;
+import org.brain4j.transformers.api.ModelFile;
+import org.brain4j.transformers.api.ModelInfo;
+import org.brain4j.transformers.core.architecture.ArchitectureAdapter;
+import org.brain4j.transformers.core.architecture.ArchitectureRegistry;
+import org.brain4j.transformers.tokenizers.impl.BytePairTokenizer;
+import org.brain4j.transformers.tokenizers.model.Tokenizer;
+
+/**
+ * Loads a language model and generates text with its tokenizer.
+ */
 public class LanguageModel implements InferenceProvider {
     
     public static final ObjectMapper MAPPER = new ObjectMapper();
@@ -76,6 +77,9 @@ public class LanguageModel implements InferenceProvider {
         return chat(prompt, config, x -> {});
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String chat(String prompt, SamplingConfig config, Consumer<String> tokenConsumer) {
         List<String> tokens = tokenizer.splitTokens(prompt);
@@ -88,36 +92,45 @@ public class LanguageModel implements InferenceProvider {
         int eosToken = tokenizer.eosTokenId();
         int generatedTokens = 0;
 
-        if (bosToken != eosToken) input = input.concat(Tensors.scalar(bosToken));
-        if (model.device() != null) input = input.to(model.device());
+        if (bosToken != eosToken) {
+            input = input.concat(Tensors.scalar(bosToken));
+        }
 
-        Random random = config.random();
-        Softmax activation = new Softmax(config.temperature());
-        
+        if (model.device() != null) {
+            input = input.to(model.device());
+        }
+
         while (generatedTokens < config.maxLength()) {
             Tensor batchInput = input.unsqueeze(0);
             Tensor[] outs = model.predict(cache, batchInput);
 
             Tensor logits = outs[0].squeeze().cpu(); // [vocab_size]
-            Tensor distribution = logits.activate(activation);
-            
-            float[] data = distribution.data();
-            int[] topTokens = Tensors.topK(config.topK(), data);
-
-            int chosen = random.nextInt(topTokens.length);
-            int nextToken = topTokens[chosen];
+            int nextToken = selectToken(logits, config);
             input = input.concat(Tensors.scalar(nextToken));
 
             String token = tokenizer.decode(nextToken);
             tokenConsumer.accept(token);
 
-            if (nextToken == eosToken) break;
+            if (nextToken == eosToken) {
+                break;
+            }
             
             response.append(token);
             generatedTokens++;
         }
 
         return response.toString();
+    }
+
+    static int selectToken(Tensor logits, SamplingConfig config) {
+        if (config.temperature() == 0.0) {
+            return logits.argmax();
+        }
+
+        Tensor distribution = logits.softmax(config.temperature());
+        int[] topTokens = Tensors.topK(config.topK(), distribution.data());
+
+        return topTokens[config.random().nextInt(topTokens.length)];
     }
 
     @Override

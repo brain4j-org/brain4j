@@ -107,7 +107,7 @@ subprojects {
     }
 }
 
-configure([project(':brain4j-math'), project(':brain4j-core'), project(':brain4j-examples')]) {
+configure([project(':brain4j-math'), project(':brain4j-core'), project(':brain4j-transformers'), project(':brain4j-examples')]) {
     def scalarTest = tasks.register('scalarTest', Test) {
         group = 'verification'
         description = 'Runs the tests without the optional Vector API.'

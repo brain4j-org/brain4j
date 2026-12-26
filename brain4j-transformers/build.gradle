@@ -4,6 +4,10 @@ plugins {
 }
 
 dependencies {
+    testRuntimeOnly(libs.junitPlatform)
+    testImplementation platform(libs.junitBom)
+    testImplementation libs.junitJupiter
+
     implementation project(":brain4j-core")
     implementation project(":brain4j-math")
     implementation libs.httpclient5
@@ -23,7 +27,7 @@ tasks.named("compileJava") {
 }
 
 test {
-    failOnNoDiscoveredTests = false
+    useJUnitPlatform()
 }
 
 tasks.register("cleanModelsCache") {

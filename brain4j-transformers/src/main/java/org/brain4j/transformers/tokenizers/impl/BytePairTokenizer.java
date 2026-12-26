@@ -1,24 +1,36 @@
 package org.brain4j.transformers.tokenizers.impl;
 
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileReader;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ForkJoinTask;
+import java.util.concurrent.RecursiveAction;
+
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.brain4j.core.utils.Colored;
-import org.brain4j.transformers.tokenizers.model.AddedToken;
-import org.brain4j.transformers.tokenizers.model.Normalizer;
-import org.brain4j.transformers.tokenizers.model.Tokenizer;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.tensor.Tensor;
-
-import java.io.*;
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ForkJoinPool;
-import java.util.concurrent.ForkJoinTask;
-import java.util.concurrent.RecursiveAction;
+import org.brain4j.transformers.tokenizers.model.AddedToken;
+import org.brain4j.transformers.tokenizers.model.Normalizer;
+import org.brain4j.transformers.tokenizers.model.Tokenizer;
 
 /**
  * Implementation of Byte Pair Encoding (BPE) tokenization algorithm.
@@ -53,6 +65,7 @@ public class BytePairTokenizer implements Tokenizer {
     protected String unkToken;
     protected int bosTokenId;
     protected int eosTokenId;
+    private boolean byteLevelDecoder;
     
     public BytePairTokenizer() {
         this("Ġ");
@@ -83,15 +96,23 @@ public class BytePairTokenizer implements Tokenizer {
         return output;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String decode(int index) {
-        Optional<Map.Entry<String, Integer>> token = vocab.entrySet()
-                .stream()
-                .filter(x -> x.getValue() == index)
-                .findFirst();
+        String token = vocab.entrySet().stream()
+            .filter(entry -> entry.getValue() == index)
+            .map(Map.Entry::getKey)
+            .findFirst()
+            .orElse("<|unk|>");
 
-        return token.map(entry -> entry.getKey().replace(tokenStarter, " ")).orElse("<|unk|>");
+        if (byteLevelDecoder) {
+            // GPT-2 maps ASCII control bytes to U+0100 plus their byte value.
+            token = token.replace('ĉ', '\t').replace('Ċ', '\n').replace('č', '\r');
+        }
 
+        return token.replace(tokenStarter, " ");
     }
 
     @Override
@@ -181,13 +202,19 @@ public class BytePairTokenizer implements Tokenizer {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void load(File file) throws IOException {
-        if (!file.exists()) throw new FileNotFoundException(file.getPath());
+        if (!file.exists()) {
+            throw new FileNotFoundException(file.getPath());
+        }
         
         try (Reader reader = new FileReader(file)) {
             JsonNode root = MAPPER.readTree(reader);
             JsonNode model = root.get("model");
+            byteLevelDecoder = "ByteLevel".equals(root.path("decoder").path("type").asText());
 
             if (model != null && model.has("unk_token")) {
                 JsonNode unkNode = model.get("unk_token");

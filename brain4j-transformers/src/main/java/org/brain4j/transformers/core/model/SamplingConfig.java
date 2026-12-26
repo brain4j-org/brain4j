@@ -18,16 +18,12 @@ import java.util.Random;
  *        indicates that no explicit length limit is enforced by this configuration.
  *
  * @param topK
- *        Limits sampling to the {@code K} most probable tokens after softmax.
- *        Only the top {@code K} tokens with the highest probabilities are
- *        considered, and one of them is sampled according to their normalized
- *        distribution. Typical values range from 5 to 100.
+ *        Limits uniform sampling to the {@code K} most probable tokens at
+ *        positive temperatures.
  *
  * @param temperature
- *        Temperature applied to the logits before the softmax operation.
- *        Values {@code < 1.0} reduce randomness and make the output more
- *        deterministic, while values {@code > 1.0} increase diversity.
- *        A value of {@code 1.0} leaves the distribution unchanged.
+ *        Positive values scale logits before softmax. Zero selects the token
+ *        with the highest logit directly, ignoring {@code topK}.
  */
 public record SamplingConfig(Random random, int maxLength, int topK, double temperature) {
 
@@ -99,7 +95,7 @@ public record SamplingConfig(Random random, int maxLength, int topK, double temp
         /**
          * Sets the temperature used during softmax scaling.
          *
-         * @param temperature temperature value; must be strictly positive
+         * @param temperature a positive temperature or zero for greedy decoding
          * @return this builder instance
          */
         public Builder setTemperature(double temperature) {
