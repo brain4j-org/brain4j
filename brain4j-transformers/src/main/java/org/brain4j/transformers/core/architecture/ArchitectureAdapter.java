@@ -50,6 +50,15 @@ public interface ArchitectureAdapter {
     }
 
     /**
+     * Returns the context limit for incremental inference.
+     *
+     * @return the maximum number of cached input positions, or zero for full predictions
+     */
+    default int decodingWindow(JsonNode config) {
+        return 0;
+    }
+
+    /**
      * Builds the architecture from the checkpoint.
      *
      * @return the compiled model with the supplied parameters

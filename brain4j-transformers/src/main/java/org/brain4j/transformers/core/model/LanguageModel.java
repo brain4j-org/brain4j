@@ -38,6 +38,7 @@ public class LanguageModel implements InferenceProvider {
     // Inference
     private Model model;
     private Tokenizer tokenizer;
+    private int decodingWindow;
     
     public LanguageModel(String id, ModelInfo info, List<ModelFile> files, Map<String, Object> config) {
         this.id = id;
@@ -81,6 +82,7 @@ public class LanguageModel implements InferenceProvider {
         Map<String, Tensor> weights = SafeTensors.load(weightsFile.path(),
             (name, tensor) -> adapter.prepareWeight(name, tensor, device));
         this.model = adapter.buildModel(config, weights);
+        this.decodingWindow = adapter.decodingWindow(config);
 
         return device == null ? this : to(device);
     }
@@ -109,38 +111,42 @@ public class LanguageModel implements InferenceProvider {
         List<String> tokens = tokenizer.splitTokens(prompt);
         Tensor input = tokenizer.encode(tokens);
 
-        StatesCache cache = new StatesCache();
+        if (tokenizer.bosTokenId() != tokenizer.eosTokenId()) {
+            input = input.concat(Tensors.scalar(tokenizer.bosTokenId()));
+        }
+
+        long positions = (long) input.elements() + config.maxLength() - 1;
+
+        try (StatesCache cache = positions > 0 && positions <= decodingWindow
+            ? StatesCache.forDecoding((int) positions)
+            : new StatesCache()) {
+            return generate(prompt, input, config, tokenConsumer, cache);
+        }
+    }
+
+    private String generate(String prompt, Tensor input, SamplingConfig config,
+                            Consumer<String> tokenConsumer, StatesCache cache) {
         StringBuilder response = new StringBuilder(prompt);
 
-        int bosToken = tokenizer.bosTokenId();
-        int eosToken = tokenizer.eosTokenId();
-        int generatedTokens = 0;
-
-        if (bosToken != eosToken) {
-            input = input.concat(Tensors.scalar(bosToken));
-        }
-
-        if (model.device() != null) {
-            input = input.to(model.device());
-        }
-
-        while (generatedTokens < config.maxLength()) {
-            Tensor batchInput = input.unsqueeze(0);
-            Tensor[] outs = model.predict(cache, batchInput);
-
-            Tensor logits = outs[0].squeeze().cpu(); // [vocab_size]
+        for (int step = 0; step < config.maxLength(); step++) {
+            Tensor batch = input.unsqueeze(0);
+            Tensor logits = model.predict(cache, batch)[0].cpu().squeeze();
             int nextToken = selectToken(logits, config);
-            input = input.concat(Tensors.scalar(nextToken));
-
             String token = tokenizer.decode(nextToken);
             tokenConsumer.accept(token);
 
-            if (nextToken == eosToken) {
+            if (nextToken == tokenizer.eosTokenId()) {
                 break;
             }
-            
+
             response.append(token);
-            generatedTokens++;
+
+            if (cache.isDecoding()) {
+                cache.advance(input.elements());
+                input = Tensors.scalar(nextToken);
+            } else {
+                input = input.concat(Tensors.scalar(nextToken));
+            }
         }
 
         return response.toString();
@@ -180,6 +186,7 @@ public class LanguageModel implements InferenceProvider {
         LanguageModel languageModel = new LanguageModel(id, info, files, config);
         languageModel.model = model.fork(device);
         languageModel.tokenizer = tokenizer;
+        languageModel.decodingWindow = decodingWindow;
         return languageModel;
     }
 

@@ -46,6 +46,14 @@ public class GPT2Adapter implements ArchitectureAdapter {
         return name.endsWith("c_fc.weight") || name.endsWith("c_proj.weight") || name.endsWith("c_attn.weight");
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public int decodingWindow(JsonNode config) {
+        return config.get("n_ctx").asInt();
+    }
+
     private static Tensor findContaining(String text, Map<String, Tensor> weights) {
         Map.Entry<String, Tensor> entry = weights.entrySet()
             .stream()
@@ -197,6 +205,10 @@ public class GPT2Adapter implements ArchitectureAdapter {
 
             Tensor input = inputs[0]; // [batch, seq_len, dim]
             int seqLength = input.shapeAt(1);
+
+            if (seqLength == 1) {
+                return tensors(input.squeeze(1));
+            }
 
             Range[] ranges = {
                 Range.all(),
