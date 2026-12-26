@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.activation.impl.GELU;
 import org.brain4j.math.activation.impl.Softmax;
+import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.impl.CpuTensor;
 
@@ -21,6 +22,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Compares CPU training operations with scalar formulas and explicitly expanded operands.
  */
 class TransformerOpsTest {
+
+    @Test
+    void decodingRequiresConsistentChunksAndAnOpenSession() {
+        Object layer = new Object();
+        Tensor qkv = values(2, 2, 24);
+
+        assertThrows(IllegalArgumentException.class, () -> StatesCache.forDecoding(0));
+        assertThrows(IllegalStateException.class, () -> StatesCache.withTraining().attend(layer, qkv, 2));
+        StatesCache cache = StatesCache.forDecoding(4);
+
+        try (cache) {
+            cache.attend(layer, qkv, 2);
+            assertThrows(IllegalArgumentException.class, () -> cache.attend(layer, qkv, 2));
+            assertThrows(IllegalArgumentException.class, () -> cache.advance(1));
+            cache.advance(2);
+            assertThrows(IllegalArgumentException.class, () -> cache.attend(layer, qkv, 4));
+            assertThrows(IllegalArgumentException.class, () -> cache.attend(layer, values(1, 2, 24), 2));
+            cache.attend(layer, qkv, 2);
+            cache.advance(2);
+            assertThrows(IllegalArgumentException.class, () -> cache.attend(layer, qkv, 2));
+        }
+
+        assertThrows(IllegalStateException.class, () -> cache.attend(layer, qkv, 2));
+    }
 
     @Test
     void smallTopKPreservesSortOrderAndTies() {

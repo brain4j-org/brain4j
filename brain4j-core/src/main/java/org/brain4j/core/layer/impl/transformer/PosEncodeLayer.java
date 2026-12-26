@@ -112,12 +112,17 @@ public class PosEncodeLayer extends Layer {
 
         int seqLength = shape[1];
         int dimension = shape[2];
+        int offset = cache.position();
+
+        if (cache.isDecoding() && seqLength == 1 && embeddings.containsKey(offset)) {
+            return tensors(input.add(embeddings.get(offset)));
+        }
 
         Tensor positional = Tensors.zeros(seqLength, dimension);
         float[] posData = positional.data();
 
         for (int i = 0; i < seqLength; i++) {
-            Tensor add = embeddings.computeIfAbsent(i, index -> generate(index, dimension));
+            Tensor add = embeddings.computeIfAbsent(offset + i, index -> generate(index, dimension));
             float[] addData = add.data();
             int index = i * dimension;
             System.arraycopy(addData, 0, posData, index, addData.length);

@@ -253,7 +253,7 @@ public class GpuTensor extends BaseTensor {
             SlangCompiler compiler = new SlangCompiler(device.context());
             String shaderRoot = device.context().backendType() == BackendType.METAL ? "shaders/metal/" : "shaders/";
 
-            for (String name : new String[] {"gemv", "affine_layer_norm"}) {
+            for (String name : new String[] {"cached_attention", "gemv", "affine_layer_norm"}) {
                 ComputeModule module = compiler.compileFromResource(shaderRoot + "inference/" + name + ".slang");
                 GpuContext.storeModule(device, name, module);
                 GpuContext.register(device, name, module);

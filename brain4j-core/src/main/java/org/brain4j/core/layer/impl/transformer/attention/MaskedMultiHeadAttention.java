@@ -32,27 +32,23 @@ public class MaskedMultiHeadAttention extends MultiHeadAttention {
      */
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
-        Tensor input = inputs[0];
-        int batch = input.shapeAt(0);
-        int seqLength = input.shapeAt(1);
-
         Tensor weights = param("weights");
-        Tensor outProj = param("out_proj");
-        Tensor bias = param("bias");
-        Tensor outBias = param("out_bias");
+        Tensor bias = config.qkvBias() ? param("bias") : null;
 
-        Range[] slicingRanges = {
-            Range.all(), Range.point(seqLength - 1), Range.all()
-        };
-        Tensor cachedOutput = cache.get(outProj);
-        Tensor cachedQkv = cache.get(weights);
+        Tensor projected = inputs[0].linear(weights, bias);
+        Tensor context = cache.isDecoding()
+            ? cache.attend(this, projected, config.heads())
+            : fullAttention(projected);
 
-        Tensor qkv = cachedProjection(cache, weights, slicingRanges, cachedQkv, input);
+        Tensor outProjWeights = param("out_proj");
+        Tensor outProjBias = config.outBias() ? param("out_bias") : null;
 
-        if (config.qkvBias()) {
-            qkv = qkv.add(bias);
-        }
+        return tensors(context.linear(outProjWeights, outProjBias));
+    }
 
+    private Tensor fullAttention(Tensor qkv) {
+        int batch = qkv.shapeAt(0);
+        int seqLength = qkv.shapeAt(1);
         int d = headDim;
         int heads = config.heads();
         int dim = config.embedDim();
@@ -70,7 +66,7 @@ public class MaskedMultiHeadAttention extends MultiHeadAttention {
 
         Tensor mask = Tensors.triangularMask(seqLength, seqLength);
 
-        if (input instanceof GpuTensor gpu) {
+        if (qkv instanceof GpuTensor gpu) {
             mask = mask.to(gpu.device());
         }
 
@@ -81,30 +77,16 @@ public class MaskedMultiHeadAttention extends MultiHeadAttention {
         Tensor context = probabilities.matmul(v);
         context = context.transpose(1, 2);
 
-        Tensor output = context.reshape(batch, seqLength, config.embedDim());
-        Tensor result = cachedProjection(cache, outProj, slicingRanges, cachedOutput, output);
-
-        if (config.outBias()) {
-            result = result.add(outBias);
-        }
-
-        return new Tensor[]{result};
+        return context.reshape(batch, seqLength, config.embedDim());
     }
 
-    private Tensor cachedProjection(StatesCache cache, Tensor weights, Range[] range, Tensor cachedOutput, Tensor output) {
-        Tensor result;
-
-        if (cachedOutput != null && !cache.isTraining()) {
-            Tensor newOutput = output.slice(range);
-            Tensor proj = newOutput.matmul(weights);
-
-            result = cachedOutput.concat(proj, 1);
-        } else {
-            result = output.matmul(weights);
-        }
-
-        cache.set(weights, result);
-
-        return result;
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public MaskedMultiHeadAttention copy() {
+        MaskedMultiHeadAttention copy = new MaskedMultiHeadAttention(config);
+        copyParameters(copy);
+        return copy;
     }
 }
