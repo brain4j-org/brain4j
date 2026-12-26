@@ -22,6 +22,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class TransformerOpsTest {
 
     @Test
+    void inferenceLayerNormMatchesTheUnfusedOperations() {
+        for (Tensor input : new Tensor[] {values(2, 3, 37), values(4, 17), Tensors.ones(1, 1, 5)}) {
+            Tensor scale = values(input.shapeAt(-1));
+            Tensor bias = values(input.shapeAt(-1));
+            float[] original = input.data().clone();
+            Tensor expected = input.layerNorm(1e-5).mul(scale).add(bias);
+            Tensor actual = input.layerNorm(scale, bias, 1e-5);
+
+            assertArrayEquals(expected.data(), actual.data(), 1e-6f);
+            assertArrayEquals(original, input.data());
+        }
+    }
+
+    @Test
     void geluMatchesOriginalFormulaAndWeightedGradient() {
         Tensor input = values(17, 513).withGrad();
         Tensor upstream = values(17, 513);

@@ -41,6 +41,17 @@ public class SIMDMatMulProvider implements MatmulProvider {
         float[] output = c.data();
         MatmulBatch batch = new MatmulBatch(a, b, c);
 
+        if (packed && m == 1) {
+            int bound = SPECIES.loopBound(n);
+
+            batch.forEachColumnBlock(32, (offsetA, offsetB, offsetC, start, end) -> {
+                for (int j = start; j < end; j++) {
+                    output[offsetC + j] = dot(left, right, offsetA, offsetB + j * n, n, bound);
+                }
+            });
+            return;
+        }
+
         if (!packed && (m < 16 || n < 64 || p < 2 || (long) m * n * p < MatmulBatch.PARALLEL_THRESHOLD)) {
             batch.forEachRowBlock(8, (offsetA, offsetB, offsetC, start, end) ->
                 multiplyRows(left, right, output, offsetA, offsetB, offsetC, start, end, n, p));
@@ -140,6 +151,16 @@ public class SIMDMatMulProvider implements MatmulProvider {
                 c[offsetC + i * p + j] = dot(a, bt, offsetA + i * n, offsetB + j * n, n, bound);
             }
         }
+    }
+
+    /**
+     * Computes a dot product of contiguous vector slices in the same order as packed matmul.
+     *
+     * @param length number of elements available at both offsets
+     * @return the sum of pairwise products
+     */
+    public static float dot(float[] left, float[] right, int leftOffset, int rightOffset, int length) {
+        return dot(left, right, leftOffset, rightOffset, length, SPECIES.loopBound(length));
     }
 
     private static float dot(float[] a, float[] bt, int row, int col, int n, int bound) {

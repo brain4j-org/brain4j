@@ -253,6 +253,12 @@ public class GpuTensor extends BaseTensor {
             SlangCompiler compiler = new SlangCompiler(device.context());
             String shaderRoot = device.context().backendType() == BackendType.METAL ? "shaders/metal/" : "shaders/";
 
+            for (String name : new String[] {"gemv", "affine_layer_norm"}) {
+                ComputeModule module = compiler.compileFromResource(shaderRoot + "inference/" + name + ".slang");
+                GpuContext.storeModule(device, name, module);
+                GpuContext.register(device, name, module);
+            }
+
             String[] activationKernels = {
                 "activation_forward", "activation_backward",
                 "elu_forward", "elu_backward", "gelu_forward", "gelu_backward",
@@ -607,6 +613,47 @@ public class GpuTensor extends BaseTensor {
      * {@inheritDoc}
      */
     @Override
+    public Tensor linear(Tensor weights, Tensor bias) {
+        if (weights instanceof GpuTensor matrix && bias instanceof GpuTensor shift
+            && !shift.usesGrad() && shift.device == device && shift.rank() == 1 && shift.strides[0] == 1
+            && canUseGemv(matrix) && shift.size == matrix.shapeAt(-1)) {
+            return gemv(matrix, shift);
+        }
+
+        return super.linear(weights, bias);
+    }
+
+    private boolean canUseGemv(GpuTensor matrix) {
+        return !usesGrad() && !matrix.usesGrad() && device == matrix.device
+            && rank() >= 2 && size > 0 && size == shapeAt(-1) && strides[rank() - 1] == 1
+            && matrix.rank() == 2 && matrix.shape[0] == size && matrix.shape[1] >= 32
+            && matrix.strides[0] == matrix.shape[1] && matrix.strides[1] == 1;
+    }
+
+    private Tensor gemv(GpuTensor matrix, GpuTensor bias) {
+        int columns = matrix.shape[1];
+        int[] outputShape = shape.clone();
+        outputShape[rank() - 1] = columns;
+        GpuTensor result = new GpuTensor(device, outputShape);
+        int threads = Math.ceilDiv(columns, 32) * 256;
+
+        KernelFactory.create(device, "gemv")
+            .buffer(dataBuffer)
+            .buffer(matrix.dataBuffer)
+            .buffer(bias == null ? matrix.dataBuffer : bias.dataBuffer)
+            .buffer(result.dataBuffer)
+            .intVal(size)
+            .intVal(columns)
+            .intVal(bias == null ? 0 : 1)
+            .launch(device.queue(), new ComputeSize(threads, 1, 1), new ComputeSize(256, 1, 1));
+
+        return result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
     public Tensor matmul(Tensor other) {
         if (usesGrad() || other.usesGrad()) {
             return forward(new MatMulOperation(), other);
@@ -614,6 +661,10 @@ public class GpuTensor extends BaseTensor {
 
         if (!(other instanceof GpuTensor B)) {
             return matmul(other.to(device));
+        }
+
+        if (canUseGemv(B)) {
+            return gemv(B, null);
         }
 
         // Stride-aware matmul reads views directly without materialization.
@@ -1024,6 +1075,33 @@ public class GpuTensor extends BaseTensor {
 
             throw new RuntimeException("Failed to launch slice kernel", e);
         }
+
+        return result;
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Tensor layerNorm(Tensor weight, Tensor bias, double epsilon) {
+        if (usesGrad() || weight.usesGrad() || bias.usesGrad() || rank() < 2 || rank() > 3 || transposed
+            || !(weight instanceof GpuTensor scale) || !(bias instanceof GpuTensor shift)
+            || scale.device != device || shift.device != device || weight.rank() != 1 || bias.rank() != 1
+            || !Arrays.equals(strides, Tensors.computeStrides(shape)) || scale.strides[0] != 1 || shift.strides[0] != 1
+            || size == 0 || weight.elements() != shapeAt(-1) || bias.elements() != shapeAt(-1)) {
+            return super.layerNorm(weight, bias, epsilon);
+        }
+
+        int width = shapeAt(-1);
+        GpuTensor result = new GpuTensor(device, shape);
+        KernelFactory.create(device, "affine_layer_norm")
+            .buffer(dataBuffer)
+            .buffer(scale.dataBuffer)
+            .buffer(shift.dataBuffer)
+            .buffer(result.dataBuffer)
+            .intVal(width)
+            .floatVal((float) epsilon)
+            .launch(device.queue(), new ComputeSize(size / width * 128, 1, 1), new ComputeSize(128, 1, 1));
 
         return result;
     }

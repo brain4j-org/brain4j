@@ -104,12 +104,13 @@ public class DenseLayer extends Layer {
             throw Commons.illegalArgument("Dense requires tensors to be rank 2 or higher");
         }
 
-        Tensor w = param("weights");
-        Tensor b = param("bias");
+        Tensor projection = input.linear(param("weights"), param("bias"));
 
-        Tensor proj = input.matmul(w).add(b);
+        if (activation.getClass() == Linear.class && !projection.usesGrad()) {
+            return tensors(projection);
+        }
 
-        return tensors(proj.activate(activation));
+        return tensors(projection.activate(activation));
     }
 
     /**

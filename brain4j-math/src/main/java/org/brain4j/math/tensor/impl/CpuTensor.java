@@ -108,6 +108,49 @@ public class CpuTensor extends BaseTensor {
         return data;
     }
 
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Tensor layerNorm(Tensor weight, Tensor bias, double epsilon) {
+        if (usesGrad() || weight.usesGrad() || bias.usesGrad() || rank() < 2 || rank() > 3 || transposed
+            || !(weight instanceof CpuTensor) || !(bias instanceof CpuTensor)
+            || weight.rank() != 1 || bias.rank() != 1 || shapeAt(-1) <= 0
+            || weight.elements() != shapeAt(-1) || bias.elements() != shapeAt(-1)) {
+            return super.layerNorm(weight, bias, epsilon);
+        }
+
+        int width = shapeAt(-1);
+        float[] scale = weight.data();
+        float[] shift = bias.data();
+        float[] output = new float[data.length];
+
+        for (int row = 0; row < data.length; row += width) {
+            float sum = 0;
+
+            for (int i = 0; i < width; i++) {
+                sum += data[row + i];
+            }
+
+            float mean = sum / width;
+            float squared = 0;
+
+            for (int i = 0; i < width; i++) {
+                float centered = data[row + i] - mean;
+                squared += centered * centered;
+                output[row + i] = centered;
+            }
+
+            float deviation = (float) Math.sqrt(squared / width + (float) epsilon);
+
+            for (int i = 0; i < width; i++) {
+                output[row + i] = output[row + i] / deviation * scale[i] + shift[i];
+            }
+        }
+
+        return new CpuTensor(shape(), output);
+    }
+
     /** {@inheritDoc} */
     @Override
     public int elements() {

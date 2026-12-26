@@ -351,6 +351,28 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
     Tensor matmul(Tensor other);
 
     /**
+     * Projects the last axis and adds a bias, preserving gradient tracking.
+     *
+     * @param weights right operand of the matrix product
+     * @param bias shift per output feature, or {@code null} for a bias-free projection
+     * @return the projected tensor
+     */
+    default Tensor linear(Tensor weights, Tensor bias) {
+        Tensor product = matmul(weights);
+
+        if (bias == null) {
+            return product;
+        }
+
+        // Checks for [..., N] + [N]
+        if (!product.usesGrad() && !bias.usesGrad() && bias.rank() == 1 && bias.elements() == product.shapeAt(-1)) {
+            return product.addHere(bias);
+        }
+
+        return product.add(bias);
+    }
+
+    /**
      * Computes a convolution between this tensor and the specified kernel.
      * <p>
      * Convolution works through the usage of Im2Col, supports multiple dimensions and broadcasting.

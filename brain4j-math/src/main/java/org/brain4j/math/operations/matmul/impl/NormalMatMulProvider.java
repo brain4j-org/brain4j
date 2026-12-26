@@ -23,7 +23,25 @@ public class NormalMatMulProvider implements MatmulProvider {
         int rowB = b.strides()[b.rank() - 2];
         int colB = b.strides()[b.rank() - 1];
 
-        new MatmulBatch(a, b, c).forEachRowBlock(8, (offsetA, offsetB, offsetC, start, end) -> {
+        MatmulBatch batch = new MatmulBatch(a, b, c);
+
+        if (a.shapeAt(-2) == 1 && colA == 1 && rowB == 1) {
+            batch.forEachColumnBlock(64, (offsetA, offsetB, offsetC, start, end) -> {
+                for (int j = start; j < end; j++) {
+                    int column = offsetB + j * colB;
+                    float sum = 0;
+
+                    for (int k = 0; k < n; k++) {
+                        sum += left[offsetA + k] * right[column + k];
+                    }
+
+                    output[offsetC + j] = sum;
+                }
+            });
+            return;
+        }
+
+        batch.forEachRowBlock(8, (offsetA, offsetB, offsetC, start, end) -> {
             for (int i = start; i < end; i++) {
                 int dst = offsetC + i * p;
 
