@@ -63,6 +63,7 @@ public class BertPreTokenizer extends BytePairTokenizer {
             JsonNode vocabNode = model != null ? model.get("vocab") : null;
             if (vocabNode != null && !vocabNode.isNull()) {
                 this.vocab = MAPPER.convertValue(vocabNode, new TypeReference<LinkedHashMap<String, Integer>>() {});
+                indexVocabulary();
             }
         }
     }

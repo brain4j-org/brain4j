@@ -573,6 +573,28 @@ public class Tensors {
      * @return indices of the top-K elements
      */
     public static int[] topK(int topK, float[] data) {
+        // Keep a short, stable list for language-model sampling without sorting the vocabulary.
+        if (topK > 0 && topK <= 64 && data.length >= topK) {
+            int[] indices = new int[topK];
+
+            for (int i = 0; i < data.length; i++) {
+                if (i >= topK && Float.compare(data[i], data[indices[topK - 1]]) <= 0) {
+                    continue;
+                }
+
+                int slot = Math.min(i, topK - 1);
+
+                while (slot > 0 && Float.compare(data[i], data[indices[slot - 1]]) > 0) {
+                    indices[slot] = indices[slot - 1];
+                    slot--;
+                }
+
+                indices[slot] = i;
+            }
+
+            return indices;
+        }
+
         return IntStream.range(0, data.length)
             .boxed()
             .sorted((i, j) -> Double.compare(data[j], data[i]))

@@ -66,6 +66,7 @@ public class BytePairTokenizer implements Tokenizer {
     protected int bosTokenId;
     protected int eosTokenId;
     private boolean byteLevelDecoder;
+    private final Map<Integer, String> tokensById = new HashMap<>();
     
     public BytePairTokenizer() {
         this("Ġ");
@@ -101,11 +102,7 @@ public class BytePairTokenizer implements Tokenizer {
      */
     @Override
     public String decode(int index) {
-        String token = vocab.entrySet().stream()
-            .filter(entry -> entry.getValue() == index)
-            .map(Map.Entry::getKey)
-            .findFirst()
-            .orElse("<|unk|>");
+        String token = tokensById.getOrDefault(index, "<|unk|>");
 
         if (byteLevelDecoder) {
             // GPT-2 maps ASCII control bytes to U+0100 plus their byte value.
@@ -113,6 +110,14 @@ public class BytePairTokenizer implements Tokenizer {
         }
 
         return token.replace(tokenStarter, " ");
+    }
+
+    /**
+     * Rebuilds the token lookup after replacing or updating the vocabulary.
+     */
+    protected final void indexVocabulary() {
+        tokensById.clear();
+        vocab.forEach((token, id) -> tokensById.putIfAbsent(id, token));
     }
 
     @Override
@@ -258,6 +263,7 @@ public class BytePairTokenizer implements Tokenizer {
             }
             
             this.merges = loaded;
+            indexVocabulary();
         }
     }
 
@@ -324,6 +330,8 @@ public class BytePairTokenizer implements Tokenizer {
             double took = (System.nanoTime() - start) / 1e6;
             printProgressBar(took, iter, numMerges, evaluateDelay);
         }
+
+        indexVocabulary();
     }
 
     public List<String> encodeWord(String word) {
@@ -450,5 +458,6 @@ public class BytePairTokenizer implements Tokenizer {
 
     public void clearEncodings() {
         vocab.clear();
+        tokensById.clear();
     }
 }

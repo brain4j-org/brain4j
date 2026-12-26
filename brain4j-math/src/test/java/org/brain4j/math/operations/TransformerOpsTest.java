@@ -1,6 +1,7 @@
 package org.brain4j.math.operations;
 
 import java.util.SplittableRandom;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.Test;
 
@@ -20,6 +21,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Compares CPU training operations with scalar formulas and explicitly expanded operands.
  */
 class TransformerOpsTest {
+
+    @Test
+    void smallTopKPreservesSortOrderAndTies() {
+        float[] data = values(257).data();
+        data[4] = Float.NaN;
+        data[9] = Float.POSITIVE_INFINITY;
+        data[10] = Float.POSITIVE_INFINITY;
+        data[12] = data[11] = 42;
+
+        for (int k : new int[] {1, 2, 5, 50, 64}) {
+            int[] expected = IntStream.range(0, data.length)
+                .boxed()
+                .sorted((a, b) -> Float.compare(data[b], data[a]))
+                .limit(k)
+                .mapToInt(Integer::intValue)
+                .toArray();
+            assertArrayEquals(expected, Tensors.topK(k, data));
+        }
+    }
 
     @Test
     void inferenceLayerNormMatchesTheUnfusedOperations() {

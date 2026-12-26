@@ -15,6 +15,18 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class BytePairTokenizerTest {
 
     @Test
+    void indexesSparseWordPieceIds(@TempDir Path directory) throws IOException {
+        Path file = directory.resolve("tokenizer.json");
+        Files.writeString(file, """
+            {"model":{"vocab":{"hello":42}}}
+            """);
+        BertPreTokenizer tokenizer = new BertPreTokenizer();
+        tokenizer.load(file.toFile());
+        assertEquals("hello", tokenizer.decode(42));
+        assertEquals("<|unk|>", tokenizer.decode(0));
+    }
+
+    @Test
     void decodesWhitespaceOnlyForByteLevelModels(@TempDir Path directory) throws IOException {
         Path file = directory.resolve("tokenizer.json");
         BytePairTokenizer tokenizer = new BytePairTokenizer();
@@ -33,5 +45,7 @@ class BytePairTokenizerTest {
         Files.writeString(file, config.formatted("BPE"));
         tokenizer.load(file.toFile());
         assertEquals("ĊĊ", tokenizer.decode(0));
+        tokenizer.clearEncodings();
+        assertEquals("<|unk|>", tokenizer.decode(0));
     }
 }
