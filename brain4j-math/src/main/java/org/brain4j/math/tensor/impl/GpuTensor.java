@@ -679,50 +679,27 @@ public class GpuTensor extends BaseTensor {
 
         GpuTensor result = new GpuTensor(device, outShape);
 
-        int matrixSizeA = M * K;
-        int matrixSizeB = K * P;
-        int matrixSizeC = M * P;
-
-        int[] outStrides = new int[maxBatchRank];
-        int a = 1;
-
-        for (int i = maxBatchRank - 1; i >= 0; --i) {
-            outStrides[i] = a;
-            a *= outBatch[i];
-        }
-
         int[] offsetsA = new int[batchCount];
         int[] offsetsB = new int[batchCount];
         int[] offsetsC = new int[batchCount];
 
-        for (int b = 0; b < batchCount; ++b) {
-            int[] idx = new int[maxBatchRank];
+        for (int batch = 0; batch < batchCount; batch++) {
+            int remaining = batch;
 
-            for (int i = 0; i < maxBatchRank; ++i) {
-                idx[i] = (b / outStrides[i]) % outBatch[i];
+            for (int axis = maxBatchRank - 1; axis >= 0; axis--) {
+                int index = remaining % outBatch[axis];
+                remaining /= outBatch[axis];
+
+                if (aBatch[axis] != 1) {
+                    offsetsA[batch] += index * strides[axis + aBatchRank - maxBatchRank];
+                }
+
+                if (bBatch[axis] != 1) {
+                    offsetsB[batch] += index * B.strides[axis + bBatchRank - maxBatchRank];
+                }
             }
 
-            int linearA = 0;
-
-            for (int i = 0; i < aBatchRank; ++i) {
-                int alignedPos = i + (maxBatchRank - aBatchRank);
-                int dimSizeA = shapeA[i];
-                int chosen = (dimSizeA == 1) ? 0 : idx[alignedPos];
-                linearA = linearA * dimSizeA + chosen;
-            }
-
-            int linearB = 0;
-
-            for (int i = 0; i < bBatchRank; ++i) {
-                int alignedPos = i + (maxBatchRank - bBatchRank);
-                int dimSizeB = shapeB[i];
-                int chosen = (dimSizeB == 1) ? 0 : idx[alignedPos];
-                linearB = linearB * dimSizeB + chosen;
-            }
-
-            offsetsA[b] = linearA * matrixSizeA;
-            offsetsB[b] = linearB * matrixSizeB;
-            offsetsC[b] = b * matrixSizeC;
+            offsetsC[batch] = batch * M * P;
         }
 
         try (GpuContext.QueueHandle qh = GpuContext.getOrCreateQueue(device)) {
@@ -767,8 +744,10 @@ public class GpuTensor extends BaseTensor {
                     .intVal(K)
                     .intVal(P)
                     .intVal(batchCount)
-                    .intVal(transposed ? 1 : 0)
-                    .intVal(other.transposed() ? 1 : 0)
+                    .intVal(strides[aBatchRank])
+                    .intVal(strides[aBatchRank + 1])
+                    .intVal(B.strides[bBatchRank])
+                    .intVal(B.strides[bBatchRank + 1])
                     .launch(qh.queue(), globalSize, localSize);
             }
         } catch (Throwable e) {

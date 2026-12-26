@@ -33,8 +33,10 @@ void matmul_batched(
     uniform int N,
     uniform int P,
     uniform int batchCount,
-    uniform int transA,
-    uniform int transB
+    uniform int aRowStride,
+    uniform int aColStride,
+    uniform int bRowStride,
+    uniform int bColStride
 )
 {
     int row = dispatchThreadID.x;
@@ -49,8 +51,6 @@ void matmul_batched(
     int bOffset = offsetsB[batch];
     int cOffset = offsetsC[batch];
     int kSize = N;
-    int aRowStride = (transA == 0) ? kSize : M;
-    int bRowStride = (transB == 0) ? P : kSize;
 
     float sum = 0.0f;
     int numTiles = (kSize + TILE_SIZE - 1) / TILE_SIZE;
@@ -61,17 +61,13 @@ void matmul_batched(
         int bRow = tiledK + localRow;
 
         if (row < M && aCol < kSize) {
-            Asub[localRow][localCol] = transA == 0
-                ? A[aOffset + row * aRowStride + aCol]
-                : A[aOffset + aCol * aRowStride + row];
+            Asub[localRow][localCol] = A[aOffset + row * aRowStride + aCol * aColStride];
         } else {
             Asub[localRow][localCol] = 0.0f;
         }
 
         if (bRow < kSize && col < P) {
-            Bsub[localRow][localCol] = transB == 0
-                ? B[bOffset + bRow * bRowStride + col]
-                : B[bOffset + col * bRowStride + bRow];
+            Bsub[localRow][localCol] = B[bOffset + bRow * bRowStride + col * bColStride];
         } else {
             Bsub[localRow][localCol] = 0.0f;
         }
