@@ -43,6 +43,7 @@ import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.AutogradContext;
 import org.brain4j.math.tensor.autograd.Operation;
+import org.brain4j.math.tensor.autograd.impl.GemmOperation;
 
 /**
  * Imports and exports graph models in ONNX format.
@@ -97,7 +98,7 @@ public class OnnxFormat implements BinaryFormat<Graph> {
                     layerShape = new int[]{1};
                 }
 
-                Node inputNode = Node.input(Shape.of(layerShape));
+                Node inputNode = Node.input(new OnnxInputShape(layerShape, dims));
                 tensorToNode.put(name, inputNode);
             }
 
@@ -117,6 +118,10 @@ public class OnnxFormat implements BinaryFormat<Graph> {
                     }
 
                     List<String> inputNames = nodeProto.getInputList();
+                    // An omitted Gemm bias can have an empty name. It has no producer.
+                    if (op instanceof GemmOperation && inputNames.size() > op.requiredInputs()) {
+                        inputNames = inputNames.subList(0, op.requiredInputs());
+                    }
                     List<String> outputNames = nodeProto.getOutputList();
 
                     Map<String, Tensor> nodeConstants = new HashMap<>();
@@ -219,7 +224,8 @@ public class OnnxFormat implements BinaryFormat<Graph> {
             }
 
             Shape shape = inputShapes.getFirst();
-            Tensor dummy = Tensors.zeros(shape).unsqueeze();
+            Tensor dummy = shape instanceof OnnxInputShape imported
+                ? Tensors.zeros(imported.original) : Tensors.zeros(shape).unsqueeze();
             dummyInputsWithGrad.add(dummy.withGrad());
         }
 
@@ -420,6 +426,16 @@ public class OnnxFormat implements BinaryFormat<Graph> {
         return result;
     }
 
+    // Keep the declared dimensions for export. A fixed batch is already part of the input.
+    private static final class OnnxInputShape extends Shape {
+        private final Shape original;
+
+        private OnnxInputShape(int[] layerShape, int[] dims) {
+            super(layerShape);
+            original = Shape.of(dims);
+        }
+    }
+
     /**
      * Wraps a single ONNX operation as a graph layer.
      * Use it to import ONNX nodes that have no direct layer mapping.
@@ -548,6 +564,10 @@ public class OnnxFormat implements BinaryFormat<Graph> {
                 }
             }
 
+            // Keep Gemm as a single autograd node so export can recover its attributes.
+            if (op instanceof GemmOperation && Arrays.stream(full).anyMatch(Tensor::usesGrad)) {
+                return new Tensor[]{ full[0].forward(op, Arrays.copyOfRange(full, 1, full.length)) };
+            }
             return new Tensor[]{ op.compute(full) };
         }
 

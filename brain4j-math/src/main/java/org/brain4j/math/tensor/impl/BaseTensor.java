@@ -31,6 +31,7 @@ import org.brain4j.math.tensor.autograd.impl.ConcatOperation;
 import org.brain4j.math.tensor.autograd.impl.ConvolveOperation;
 import org.brain4j.math.tensor.autograd.impl.FlipOperation;
 import org.brain4j.math.tensor.autograd.impl.GatherOperation;
+import org.brain4j.math.tensor.autograd.impl.GemmOperation;
 import org.brain4j.math.tensor.autograd.impl.LayerNormOperation;
 import org.brain4j.math.tensor.autograd.impl.MaxPoolOperation;
 import org.brain4j.math.tensor.autograd.impl.RMSNormOperation;
@@ -1299,6 +1300,10 @@ public abstract class BaseTensor implements Tensor {
         }
 
         Tensor[] allInputsArray = allInputs.toArray(new Tensor[0]);
+        // Resolve the weight orientation once so Gemm records a single gradient path.
+        if (operation instanceof GemmOperation gemm) {
+            operation = gemm.withExplicitOrientation(this, others[0]);
+        }
         Tensor result = operation.compute(allInputsArray);
 
         if (result.autogradContext() == null) {
