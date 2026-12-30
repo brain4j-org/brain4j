@@ -66,7 +66,7 @@ use a supported Metal or CUDA device. Append `--args='--gpu'` to the command.
 
 # Documentation
 
-The 3.0 documentation can be found [here](https://docs.brain4j.org).
+The 3.0 documentation can be found [here](https://wiki.brain4j.org).
 
 The GitHub wiki is **deprecated** and only contains the 2.0 documentation.
 
