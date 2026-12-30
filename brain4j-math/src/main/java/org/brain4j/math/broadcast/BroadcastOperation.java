@@ -39,6 +39,15 @@ public interface BroadcastOperation {
      * @return the broadcasted dimensions
      */
     default int[] broadcastShape(int[] a, int[] b) {
+        return mergeShapes(a, b);
+    }
+
+    /**
+     * Combines two shapes according to multidirectional broadcasting.
+     *
+     * @return the common output dimensions
+     */
+    static int[] mergeShapes(int[] a, int[] b) {
         int len = Math.max(a.length, b.length);
         int[] result = new int[len];
 

@@ -33,7 +33,7 @@ public record ELU(double alpha) implements Activation {
      */
     @Override
     public double activate(double input) {
-        return input > 0 ? input : (alpha * Math.exp(input) - 1);
+        return input > 0 ? input : (alpha * Math.expm1(input));
     }
 
     /**

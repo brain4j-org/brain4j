@@ -24,6 +24,15 @@ public class MaxPoolOperation implements Operation {
     }
 
     /**
+     * Returns the pooling operator that stores the window geometry.
+     *
+     * @return the configured pooling operator
+     */
+    public MaxPooling pooling() {
+        return pooling;
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override

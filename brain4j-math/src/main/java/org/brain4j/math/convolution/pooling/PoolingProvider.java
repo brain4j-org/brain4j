@@ -27,6 +27,33 @@ public abstract class PoolingProvider {
     }
 
     /**
+     * Returns the step between windows.
+     *
+     * @return the step between windows
+     */
+    public int stride() {
+        return stride;
+    }
+
+    /**
+     * Returns the number of rows per window.
+     *
+     * @return the number of rows per window
+     */
+    public int windowHeight() {
+        return windowHeight;
+    }
+
+    /**
+     * Returns the number of columns per window.
+     *
+     * @return the number of columns per window
+     */
+    public int windowWidth() {
+        return windowWidth;
+    }
+
+    /**
      * Pool the input, dispatching to CPU or GPU.
      *
      * @param input tensor with at least two spatial dimensions

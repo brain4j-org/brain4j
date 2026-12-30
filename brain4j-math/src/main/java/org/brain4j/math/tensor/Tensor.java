@@ -11,6 +11,7 @@ import org.brain4j.math.activation.impl.Sigmoid;
 import org.brain4j.math.activation.impl.Tanh;
 import org.brain4j.math.commons.D2DFunction;
 import org.brain4j.math.commons.Range;
+import org.brain4j.math.commons.ScalarFunction;
 import org.brain4j.math.tensor.autograd.AutogradContext;
 import org.brain4j.math.tensor.autograd.Operation;
 import org.brain4j.math.tensor.autograd.impl.AddOperation;
@@ -697,10 +698,15 @@ public interface Tensor extends Iterable<Float>, Copyable<Tensor> {
      *
      * @param function scalar mapping safe to apply in parallel
      * @return a new tensor of mapped values
-     * @throws IllegalStateException if this tensor tracks gradients
+     * @throws IllegalStateException if gradients are enabled and the function has no known derivative
+     * @see ScalarFunction
      * @see #map(D2DFunction, D2DFunction)
      */
     default Tensor map(D2DFunction function) {
+        if (function instanceof ScalarFunction named) {
+            return map(named, named.derivative());
+        }
+
         if (usesGrad()) {
             throw new IllegalStateException("A derivative is required to map a tensor that tracks gradients");
         }

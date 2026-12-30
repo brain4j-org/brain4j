@@ -65,6 +65,10 @@ public class ZScoreScaler implements FeatureScaler {
      */
     @Override
     public Tensor transform(Tensor tensor) {
+        if (tensor.usesGrad()) {
+            return tensor.sub(mean).div(std);
+        }
+
         float[] data = tensor.data();
         float[] out = new float[data.length];
 

@@ -65,6 +65,10 @@ public class MinMaxScaler implements FeatureScaler {
      */
     @Override
     public Tensor transform(Tensor tensor) {
+        if (tensor.usesGrad()) {
+            return tensor.sub(dataMin).div(dataMax - dataMin).mul(rangeMax - rangeMin).add(rangeMin);
+        }
+
         float[] data = tensor.data();
         float[] out = new float[data.length];
 
