@@ -1,6 +1,7 @@
 package org.brain4j.core.importing.io;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -8,8 +9,10 @@ import java.util.Map;
 import org.brain4j.core.codec.OnnxCodec;
 import org.brain4j.core.codec.onnx.AddOnnxCodec;
 import org.brain4j.core.codec.onnx.ConcatOnnxCodec;
+import org.brain4j.core.codec.onnx.ConstantInputCodec;
 import org.brain4j.core.codec.onnx.DivOnnxCodec;
 import org.brain4j.core.codec.onnx.EluOnnxCodec;
+import org.brain4j.core.codec.onnx.ExpandOnnxCodec;
 import org.brain4j.core.codec.onnx.GeluOnnxCodec;
 import org.brain4j.core.codec.onnx.GemmOnnxCodec;
 import org.brain4j.core.codec.onnx.LayerNormOnnxCodec;
@@ -18,8 +21,11 @@ import org.brain4j.core.codec.onnx.LinearOnnxCodec;
 import org.brain4j.core.codec.onnx.MatMulOnnxCodec;
 import org.brain4j.core.codec.onnx.MishOnnxCodec;
 import org.brain4j.core.codec.onnx.MulOnnxCodec;
+import org.brain4j.core.codec.onnx.PowOnnxCodec;
+import org.brain4j.core.codec.onnx.ReduceSumOnnxCodec;
 import org.brain4j.core.codec.onnx.ReluOnnxCodec;
 import org.brain4j.core.codec.onnx.ReshapeOnnxCodec;
+import org.brain4j.core.codec.onnx.ScalarArithmeticOnnxCodec;
 import org.brain4j.core.codec.onnx.SigmoidOnnxCodec;
 import org.brain4j.core.codec.onnx.SliceOnnxCodec;
 import org.brain4j.core.codec.onnx.SoftPlusOnnxCodec;
@@ -28,8 +34,11 @@ import org.brain4j.core.codec.onnx.SqueezeOnnxCodec;
 import org.brain4j.core.codec.onnx.SubOnnxCodec;
 import org.brain4j.core.codec.onnx.SwishOnnxCodec;
 import org.brain4j.core.codec.onnx.TanhOnnxCodec;
+import org.brain4j.core.codec.onnx.TensorOnnxCodecs;
 import org.brain4j.core.codec.onnx.TransposeOnnxCodec;
+import org.brain4j.core.importing.onnx.ProtoOnnx.GraphProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.NodeProto;
+import org.brain4j.core.importing.onnx.ProtoOnnx.TensorProto;
 import org.brain4j.math.activation.Activation;
 import org.brain4j.math.activation.impl.ELU;
 import org.brain4j.math.activation.impl.GELU;
@@ -45,6 +54,13 @@ import org.brain4j.math.activation.impl.Tanh;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.tensor.autograd.Operation;
 import org.brain4j.math.tensor.autograd.impl.ActivationOperation;
+import org.brain4j.math.tensor.autograd.impl.ExtremumOperation;
+import org.brain4j.math.tensor.autograd.impl.FlipOperation;
+import org.brain4j.math.tensor.autograd.impl.MapOperation;
+import org.brain4j.math.tensor.autograd.impl.ScalarArithmeticOperation;
+import org.brain4j.math.tensor.autograd.impl.ScalarArithmeticOperation.Kind;
+import org.brain4j.math.tensor.autograd.impl.SoftmaxOperation;
+import org.brain4j.math.tensor.autograd.impl.TensorPowOperation;
 
 /**
  * Maps ONNX op types to codecs for import and export.
@@ -54,6 +70,9 @@ public final class OnnxIO {
 
     private static final Map<String, OnnxCodec<? extends Operation>> BY_TYPE = new HashMap<>();
     private static final List<OnnxCodec<? extends Operation>> ALL = new ArrayList<>();
+
+    private static final Map<Kind, ScalarArithmeticOnnxCodec> SCALARS = new EnumMap<>(Kind.class);
+    private static final Map<String, ScalarArithmeticOnnxCodec> SCALAR_BY_TYPE = new HashMap<>();
 
     private static final Map<Class<? extends Activation>, String> ACTIVATION_TO_ONNX = Map.ofEntries(
         Map.entry(ReLU.class, "Relu"),
@@ -70,10 +89,15 @@ public final class OnnxIO {
     );
 
     static {
+        TensorOnnxCodecs.codecs().forEach(OnnxIO::register);
+        TensorOnnxCodecs.functions().forEach(OnnxIO::register);
         register(new AddOnnxCodec());
         register(new SubOnnxCodec());
         register(new MulOnnxCodec());
         register(new DivOnnxCodec());
+        register(new PowOnnxCodec());
+        register(new ReduceSumOnnxCodec());
+        register(new ExpandOnnxCodec());
         register(new MatMulOnnxCodec());
         register(new GemmOnnxCodec());
         register(new ConcatOnnxCodec());
@@ -93,6 +117,12 @@ public final class OnnxIO {
         register(new MishOnnxCodec());
         register(new SwishOnnxCodec());
         register(new LinearOnnxCodec());
+
+        for (Kind kind : Kind.values()) {
+            ScalarArithmeticOnnxCodec codec = new ScalarArithmeticOnnxCodec(kind);
+            SCALARS.put(kind, codec);
+            SCALAR_BY_TYPE.put(codec.type(), codec);
+        }
     }
 
     private OnnxIO() {
@@ -121,82 +151,119 @@ public final class OnnxIO {
      * @param node the source node
      * @return the operation, or {@code null} if unknown
      */
-    @SuppressWarnings("unchecked")
     public static Operation decode(NodeProto node) {
-        OnnxCodec<? extends Operation> codec = BY_TYPE.get(node.getOpType());
-
-        if (codec == null) {
-            return null;
-        }
-
-        OnnxCodec<Operation> c = (OnnxCodec<Operation>) codec;
-
-        return c.decode(node);
+        return decode(node, Map.of());
     }
 
     /**
-     * Find the ONNX op type for the given operation.
+     * Resolves constant parameters while preserving ordinary binary tensor operations.
      *
-     * @return the op type, or {@code null} if missing
+     * @param node source node
+     * @param initializers tensors indexed by ONNX input name
+     * @return the decoded operation, or {@code null} for an unknown type
      */
-    public static String encodeType(Operation op) {
-        if (op instanceof ActivationOperation(Activation activation)) {
-            String t = ACTIVATION_TO_ONNX.get(activation.getClass());
+    public static Operation decode(NodeProto node, Map<String, TensorProto> initializers) {
+        String type = node.getOpType();
+        OnnxCodec<?> codec = BY_TYPE.get(type);
 
-            if (t != null) {
-                return t;
+        if (node.getInputCount() == 2) {
+            TensorProto parameter = initializers.get(node.getInput(1));
+
+            if (type.equals("Pow") && (parameter == null || parameter.getDimsCount() != 0)) {
+                return new TensorPowOperation();
             }
-        }
 
-        for (OnnxCodec<? extends Operation> codec : ALL) {
-            if (codec.targetClass().isInstance(op)) {
-                if (op instanceof ActivationOperation) {
-                    continue;
+            if (codec instanceof ConstantInputCodec<?> constant) {
+                if (parameter == null) {
+                    throw new IllegalArgumentException(type + " requires a constant second input");
                 }
 
-                return codec.type();
+                return constant.decode(node, parameter);
+            }
+
+            ScalarArithmeticOnnxCodec scalar = SCALAR_BY_TYPE.get(type);
+
+            if (scalar != null && parameter != null && parameter.getDimsCount() == 0) {
+                return scalar.decode(node, parameter);
             }
         }
 
-        if (op instanceof ActivationOperation(Activation activation)) {
-            return ACTIVATION_TO_ONNX.getOrDefault(activation.getClass(), null);
-        }
-
-        return null;
+        return codec == null ? null : codec.decode(node);
     }
 
     /**
-     * Encode an operation into the given node builder.
+     * Finds the ONNX type of a Brain4J operation.
      *
-     * @param builder the target builder
+     * @param op operation to export
+     * @return the type, or {@code null} if unsupported
      */
-    @SuppressWarnings("unchecked")
-    public static void encode(Operation op, NodeProto.Builder builder) {
-        OnnxCodec<? extends Operation> codec = findCodecForOp(op);
-
-        if (codec == null) {
-            return;
-        }
-
-        OnnxCodec<Operation> c = (OnnxCodec<Operation>) codec;
-        c.encode(op, builder);
+    public static String encodeType(Operation op) {
+        return switch (op) {
+            case TensorPowOperation ignored -> "Pow";
+            case SoftmaxOperation ignored -> "Softmax";
+            case FlipOperation ignored -> "Slice";
+            default -> {
+                OnnxCodec<?> codec = findCodecForOp(op);
+                yield codec == null ? null : codec.type();
+            }
+        };
     }
 
-    private static OnnxCodec<? extends Operation> findCodecForOp(Operation op) {
-        if (op instanceof ActivationOperation(Activation activation)) {
-            String t = ACTIVATION_TO_ONNX.get(activation.getClass());
+    /**
+     * Encodes a standalone node with no graph-owned parameters.
+     *
+     * @param op operation to export
+     * @param builder target node
+     */
+    public static void encode(Operation op, NodeProto.Builder builder) {
+        encode(op, builder, null);
+    }
 
-            if (t != null) {
-                return BY_TYPE.get(t);
-            }
+    /**
+     * Encodes attributes and appends any constant input after the data inputs.
+     *
+     * @param op operation to export
+     * @param builder target node with its data inputs
+     * @param graph destination for constant inputs
+     */
+    public static void encode(Operation op, NodeProto.Builder builder, GraphProto.Builder graph) {
+        OnnxCodec<?> codec = findCodecForOp(op);
+
+        if (codec != null) {
+            encode(codec, op, builder, graph);
+        }
+    }
+
+    private static <T extends Operation> void encode(OnnxCodec<T> codec, Operation op,
+                                                     NodeProto.Builder builder, GraphProto.Builder graph) {
+        T operation = codec.targetClass().cast(op);
+
+        if (graph != null && codec instanceof ConstantInputCodec<T> constant) {
+            constant.encode(operation, builder, graph);
+        } else {
+            codec.encode(operation, builder);
+        }
+    }
+
+    private static OnnxCodec<?> findCodecForOp(Operation op) {
+        if (op instanceof MapOperation map) {
+            return BY_TYPE.get(TensorOnnxCodecs.type(map));
         }
 
-        for (OnnxCodec<? extends Operation> codec : ALL) {
-            if (codec.targetClass().equals(op.getClass())) {
-                return codec;
-            }
+        if (op instanceof ExtremumOperation extremum) {
+            return BY_TYPE.get(extremum.maximum() ? "ReduceMax" : "ReduceMin");
+        }
 
-            if (codec.targetClass().isInstance(op) && !(op instanceof ActivationOperation)) {
+        if (op instanceof ScalarArithmeticOperation scalar) {
+            return SCALARS.get(scalar.kind());
+        }
+
+        if (op instanceof ActivationOperation(Activation activation)) {
+            return BY_TYPE.get(ACTIVATION_TO_ONNX.get(activation.getClass()));
+        }
+
+        for (OnnxCodec<?> codec : ALL) {
+            if (codec.targetClass().isInstance(op)) {
                 return codec;
             }
         }

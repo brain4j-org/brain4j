@@ -6,30 +6,33 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.random.RandomGenerator;
 
-import com.google.protobuf.ByteString;
-
 import org.brain4j.core.Brain4J;
+import org.brain4j.core.codec.onnx.OnnxGraphDecoder;
+import org.brain4j.core.codec.onnx.OnnxGraphDecoder.Step;
+import org.brain4j.core.codec.onnx.OnnxGraphEncoder;
 import org.brain4j.core.importing.format.BinaryFormat;
 import org.brain4j.core.importing.io.OnnxIO;
+import org.brain4j.core.importing.onnx.ProtoOnnx.AttributeProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.GraphProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.ModelProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.NodeProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.OperatorSetIdProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.TensorProto;
+import org.brain4j.core.importing.onnx.ProtoOnnx.TensorProto.DataType;
 import org.brain4j.core.importing.onnx.ProtoOnnx.TensorShapeProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.TypeProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.ValueInfoProto;
@@ -39,10 +42,13 @@ import org.brain4j.core.model.impl.Graph;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.data.StatesCache;
+import org.brain4j.math.gpu.device.Device;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.AutogradContext;
 import org.brain4j.math.tensor.autograd.Operation;
+import org.brain4j.math.tensor.impl.CpuTensor;
+import org.brain4j.math.tensor.impl.GpuTensor;
 
 /**
  * Imports and exports graph models in ONNX format.
@@ -60,19 +66,20 @@ public class OnnxFormat implements BinaryFormat<Graph> {
             ModelProto modelProto = ModelProto.parseFrom(data);
             GraphProto graphProto = modelProto.getGraph();
 
-            Map<String, Tensor> initializerMap = new HashMap<>();
-
-            for (TensorProto tensorProto : graphProto.getInitializerList()) {
-                Tensor tensor = deserializeTensor(tensorProto);
-                initializerMap.put(tensorProto.getName(), tensor);
-            }
-
+            Map<String, TensorProto> initializers = new HashMap<>();
+            Map<String, Tensor> tensors = new HashMap<>();
             Map<String, Node> tensorToNode = new HashMap<>();
+            Map<Node, Integer> inputOrder = new IdentityHashMap<>();
+            Map<String, Shape> runtimeShapes = new HashMap<>();
+
+            for (TensorProto tensor : graphProto.getInitializerList()) {
+                initializers.put(tensor.getName(), tensor);
+            }
 
             for (ValueInfoProto inputInfo : graphProto.getInputList()) {
                 String name = inputInfo.getName();
 
-                if (initializerMap.containsKey(name)) {
+                if (initializers.containsKey(name)) {
                     continue;
                 }
 
@@ -83,75 +90,84 @@ public class OnnxFormat implements BinaryFormat<Graph> {
                     .mapToInt(d -> (int) d.getDimValue())
                     .toArray();
 
-                int[] layerShape;
-
-                if (dims.length > 1 && dims[0] == 1) {
-                    layerShape = Arrays.copyOfRange(dims, 1, dims.length);
-                } else if (dims.length == 1 && dims[0] == 1) {
-                    layerShape = new int[]{1};
-                } else {
-                    layerShape = dims;
-                }
-
-                if (layerShape.length == 0) {
-                    layerShape = new int[]{1};
-                }
-
-                Node inputNode = Node.input(Shape.of(layerShape));
+                Shape shape = Shape.of(dims);
+                runtimeShapes.put(name, shape);
+                Node inputNode = Node.input(new OnnxInputShape(layerShape(shape), dims));
+                inputOrder.put(inputNode, inputOrder.size());
                 tensorToNode.put(name, inputNode);
             }
 
-            // Retry nodes whose inputs are not resolved yet, since ONNX order is not guaranteed topological.
-            List<NodeProto> pending = new ArrayList<>(graphProto.getNodeList());
+            List<NodeProto> pending = new ArrayList<>();
+
+            for (NodeProto node : graphProto.getNodeList()) {
+                if (node.getOpType().equals("Constant")) {
+                    AttributeProto value = node.getAttributeList().stream()
+                        .filter(attribute -> attribute.getName().equals("value") && attribute.hasT())
+                        .findFirst()
+                        .orElseThrow(() -> new IllegalArgumentException("Expected a tensor-valued ONNX Constant"));
+                    initializers.put(node.getOutput(0), value.getT());
+                } else {
+                    pending.add(node);
+                }
+            }
+
+            initializers.forEach((name, tensor) -> runtimeShapes.put(name,
+                Shape.of(tensor.getDimsList().stream().mapToInt(Math::toIntExact).toArray())));
+            OnnxGraphDecoder decoder = new OnnxGraphDecoder(graphProto, initializers);
 
             while (!pending.isEmpty()) {
                 List<NodeProto> deferred = new ArrayList<>();
                 boolean progressed = false;
 
                 for (NodeProto nodeProto : pending) {
-                    String opType = nodeProto.getOpType();
-                    Operation op = OnnxIO.decode(nodeProto);
+                    boolean ready = nodeProto.getInputList().stream()
+                        .allMatch(name -> name.isEmpty() || initializers.containsKey(name) || tensorToNode.containsKey(name));
 
-                    if (op == null) {
-                        throw Commons.illegalArgument("Unknown ONNX operation: %s", opType);
-                    }
-
-                    List<String> inputNames = nodeProto.getInputList();
-                    List<String> outputNames = nodeProto.getOutputList();
-
-                    Map<String, Tensor> nodeConstants = new HashMap<>();
-                    List<Node> nodeInputs = new ArrayList<>();
-                    boolean resolvable = true;
-
-                    for (String inName : inputNames) {
-                        Tensor constTensor = initializerMap.get(inName);
-
-                        if (constTensor != null) {
-                            nodeConstants.put(inName, constTensor);
-                        } else {
-                            Node producer = tensorToNode.get(inName);
-
-                            if (producer == null) {
-                                resolvable = false;
-                                break;
-                            }
-
-                            nodeInputs.add(producer);
-                        }
-                    }
-
-                    if (!resolvable) {
+                    if (!ready) {
                         deferred.add(nodeProto);
                         continue;
                     }
 
                     progressed = true;
 
-                    Layer layer = new OnnxOperationLayer(op, inputNames, nodeConstants);
-                    Node node = layer.apply(nodeInputs.toArray(Node[]::new));
+                    for (Step step : decoder.decode(nodeProto, runtimeShapes)) {
+                        Operation op = step.operation();
+                        List<String> inputNames = step.inputs();
 
-                    for (String outName : outputNames) {
-                        tensorToNode.put(outName, node);
+                        if (inputNames.size() != op.requiredInputs()) {
+                            throw Commons.illegalArgument("Unsupported input count for %s: %d",
+                                nodeProto.getOpType(), inputNames.size());
+                        }
+
+                        Map<String, Tensor> nodeConstants = new HashMap<>();
+                        List<Node> nodeInputs = new ArrayList<>();
+
+                        for (String name : inputNames) {
+                            TensorProto initializer = initializers.get(name);
+
+                            if (initializer != null) {
+                                Tensor value = tensors.computeIfAbsent(name, _ -> deserializeTensor(initializer));
+                                nodeConstants.put(name, value);
+                            } else {
+                                nodeInputs.add(tensorToNode.get(name));
+                            }
+                        }
+
+                        String output = step.output();
+
+                        if (nodeInputs.isEmpty()) {
+                            Tensor[] values = inputNames.stream().map(nodeConstants::get).toArray(Tensor[]::new);
+                            Tensor result = op.compute(values);
+                            initializers.put(output, serializeTensor(output, result));
+                            tensors.put(output, result);
+                            runtimeShapes.put(output, result.shape());
+                            continue;
+                        }
+
+                        Shape resultShape = inferRuntimeShape(op, inputNames, nodeConstants, runtimeShapes);
+                        Layer layer = new OnnxOperationLayer(op, inputNames, nodeConstants, layerShape(resultShape));
+                        tensorToNode.put(output, layer.apply(nodeInputs.toArray(Node[]::new)));
+                        runtimeShapes.put(output, resultShape);
                     }
                 }
 
@@ -180,9 +196,55 @@ public class OnnxFormat implements BinaryFormat<Graph> {
                 throw Commons.illegalState("ONNX graph has no outputs");
             }
 
-            return Graph.of(outputNodes.toArray(Node[]::new));
+            Graph graph = Graph.of(outputNodes.toArray(Node[]::new));
+            graph.input().sort(Comparator.comparingInt(inputOrder::get));
+            return graph;
         } catch (Exception e) {
             throw new RuntimeException("Failed to deserialize ONNX model", e);
+        }
+    }
+
+    private static Shape inferRuntimeShape(Operation op, List<String> names, Map<String, Tensor> constants,
+                                           Map<String, Shape> shapes) {
+        // A reduction can remove the batch axis, so retain the exact ONNX ranks between nodes.
+        Tensor[] inputs = new Tensor[names.size()];
+
+        for (int i = 0; i < names.size(); i++) {
+            String name = names.get(i);
+            Tensor constant = constants.get(name);
+            inputs[i] = constant != null ? constant : Tensors.zeros(shapes.get(name));
+        }
+
+        return op.compute(inputs).shape();
+    }
+
+    private static Shape layerShape(Shape shape) {
+        int[] dims = shape.dims();
+
+        if (dims.length > 1 && dims[0] == 1) {
+            return Shape.of(Arrays.copyOfRange(dims, 1, dims.length));
+        }
+
+        return shape;
+    }
+
+    /**
+     * Keeps the ONNX input dimensions when an imported graph is exported again.
+     *
+     * @param layerShape dimensions used by Brain4J layers
+     * @param original dimensions declared by ONNX
+     */
+    private static final class OnnxInputShape extends Shape {
+
+        private final Shape original;
+
+        private OnnxInputShape(Shape layerShape, int[] original) {
+            super(layerShape.dims());
+            this.original = Shape.of(original);
+        }
+
+        private Shape original() {
+            return original;
         }
     }
 
@@ -219,12 +281,18 @@ public class OnnxFormat implements BinaryFormat<Graph> {
             }
 
             Shape shape = inputShapes.getFirst();
-            Tensor dummy = Tensors.zeros(shape).unsqueeze();
+
+            if (Arrays.stream(shape.dims()).anyMatch(dim -> dim < 0)) {
+                throw new IllegalArgumentException("ONNX tracing requires concrete input dimensions, got " + shape);
+            }
+
+            Tensor dummy = shape instanceof OnnxInputShape imported
+                ? Tensors.zeros(imported.original()) : Tensors.zeros(shape).unsqueeze();
             dummyInputsWithGrad.add(dummy.withGrad());
         }
 
-        // Run a dummy forward pass to capture the autograd graph for export.
-        Tensor[] outputs = model.predict(new StatesCache(true), dummyInputsWithGrad.toArray(Tensor[]::new));
+        // Gradient-enabled inputs record operations while inference mode keeps dropout disabled.
+        Tensor[] outputs = model.predict(new StatesCache(), dummyInputsWithGrad.toArray(Tensor[]::new));
 
         for (Tensor in : dummyInputsWithGrad) {
             extractInput(in, graphBuilder, counter, tensorNames, weightsMap);
@@ -237,18 +305,21 @@ public class OnnxFormat implements BinaryFormat<Graph> {
         Set<Tensor> graphInputs = Collections.newSetFromMap(new IdentityHashMap<>());
         graphInputs.addAll(dummyInputsWithGrad);
 
-        List<NodeProto> nodes = buildNodesFromTensors(outputs, counter, tensorNames, weightsMap, graphBuilder, graphInputs);
-        Collections.reverse(nodes);
-        graphBuilder.addAllNode(nodes);
+        buildNodesFromTensors(outputs, counter, tensorNames, weightsMap, graphBuilder, graphInputs);
 
         graphBuilder.setName(file.getName());
+        int version = OnnxGraphEncoder.opset(graphBuilder);
         OperatorSetIdProto opset = OperatorSetIdProto.newBuilder()
             .setDomain("")
-            .setVersion(13)
+            .setVersion(version)
             .build();
 
+        // Tensor metadata was introduced in IR 10. Keep older runtimes usable when possible.
+        boolean hasTensorMetadata = graphBuilder.getInitializerList().stream()
+            .anyMatch(tensor -> tensor.getMetadataPropsCount() > 0);
+
         ModelProto modelProto = ModelProto.newBuilder()
-            .setIrVersion(9)
+            .setIrVersion(version >= 23 ? 11 : hasTensorMetadata ? 10 : 9)
             .setProducerName("Brain4J")
             .setProducerVersion(Brain4J.version())
             .setGraph(graphBuilder)
@@ -281,23 +352,47 @@ public class OnnxFormat implements BinaryFormat<Graph> {
         }
     }
 
-    private List<NodeProto> buildNodesFromTensors(Tensor[] outputs, AtomicInteger counter,
-                                                  Map<Tensor, String> tensorNames, Map<Tensor, String> weightsMap,
-                                                  GraphProto.Builder graphBuilder, Set<Tensor> graphInputs) {
-        Queue<Tensor> queue = new LinkedList<>(Arrays.asList(outputs));
+    private void buildNodesFromTensors(Tensor[] outputs, AtomicInteger counter,
+                                        Map<Tensor, String> tensorNames, Map<Tensor, String> weightsMap,
+                                        GraphProto.Builder graphBuilder, Set<Tensor> graphInputs) {
+        Deque<Tensor> stack = new ArrayDeque<>(Arrays.asList(outputs));
         Set<Tensor> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-        List<NodeProto> nodes = new ArrayList<>();
 
-        visited.addAll(Arrays.asList(outputs));
-
-        while (!queue.isEmpty()) {
-            Tensor tensor = queue.poll();
+        // Postorder keeps shared producers before every consumer, even across unequal paths.
+        while (!stack.isEmpty()) {
+            Tensor tensor = stack.peek();
             AutogradContext ctx = tensor.autogradContext();
 
-            if (ctx == null || ctx.operation() == null) {
+            if (visited.contains(tensor)) {
+                stack.pop();
                 continue;
             }
 
+            if (ctx == null || ctx.operation() == null) {
+                stack.pop();
+                visited.add(tensor);
+
+                if (!graphInputs.contains(tensor) && !weightsMap.containsKey(tensor)) {
+                    String name = generateName(counter, tensor, tensorNames, weightsMap);
+                    weightsMap.put(tensor, name);
+                    graphBuilder.addInitializer(serializeTensor(name, tensor));
+                }
+
+                continue;
+            }
+
+            for (Tensor input : ctx.inputs()) {
+                if (!visited.contains(input)) {
+                    stack.push(input);
+                }
+            }
+
+            if (stack.peek() != tensor) {
+                continue;
+            }
+
+            stack.pop();
+            visited.add(tensor);
             Operation op = ctx.operation();
             String opType = OnnxIO.encodeType(op);
 
@@ -306,35 +401,16 @@ public class OnnxFormat implements BinaryFormat<Graph> {
             }
 
             NodeProto.Builder nodeBuilder = NodeProto.newBuilder()
-                .setName(opType + "_" + Math.abs(UUID.randomUUID().hashCode()))
+                .setName(opType + "_" + graphBuilder.getNodeCount())
                 .setOpType(opType);
 
-            OnnxIO.encode(op, nodeBuilder);
-
-            for (Tensor in : ctx.inputs()) {
-                String inputName = generateName(counter, in, tensorNames, weightsMap);
-                nodeBuilder.addInput(inputName);
-
-                if (!visited.add(in)) {
-                    continue;
-                }
-
-                AutogradContext inputCtx = in.autogradContext();
-
-                if (inputCtx != null && inputCtx.operation() != null) {
-                    queue.add(in);
-                } else if (!graphInputs.contains(in) && !weightsMap.containsKey(in)) {
-                    // Emit leaf constants as initializers so import can resolve them without a producer.
-                    weightsMap.put(in, inputName);
-                    graphBuilder.addInitializer(serializeTensor(inputName, in));
-                }
+            for (Tensor input : ctx.inputs()) {
+                nodeBuilder.addInput(generateName(counter, input, tensorNames, weightsMap));
             }
 
             nodeBuilder.addOutput(generateName(counter, tensor, tensorNames, weightsMap));
-            nodes.add(nodeBuilder.build());
+            OnnxGraphEncoder.append(op, ctx.inputs()[0].shape(), nodeBuilder, graphBuilder);
         }
-
-        return nodes;
     }
 
     private String generateName(AtomicInteger counter, Tensor tensor,
@@ -381,7 +457,9 @@ public class OnnxFormat implements BinaryFormat<Graph> {
             builder.addDims(dim);
         }
 
-        for (float val : tensor.data()) {
+        float[] values = tensor instanceof CpuTensor cpu && cpu.transposed() ? cpu.detach().data() : tensor.data();
+
+        for (float val : values) {
             builder.addFloatData(val);
         }
 
@@ -389,35 +467,22 @@ public class OnnxFormat implements BinaryFormat<Graph> {
     }
 
     private Tensor deserializeTensor(TensorProto tensor) {
-        int[] shape = tensor.getDimsList().stream().mapToInt(Long::intValue).toArray();
-        Tensor result;
-        ByteString raw = tensor.getRawData();
+        int[] shape = tensor.getDimsList().stream().mapToInt(Math::toIntExact).toArray();
+        ByteBuffer raw = tensor.getRawData().asReadOnlyByteBuffer().order(ByteOrder.LITTLE_ENDIAN);
+        float[] data = new float[Tensors.computeSize(shape)];
+        boolean binary = raw.hasRemaining();
 
-        if (!raw.isEmpty()) {
-            byte[] bytes = raw.toByteArray();
-            float[] data = new float[bytes.length / 4];
-
-            ByteBuffer buffer = ByteBuffer.wrap(bytes)
-                .order(ByteOrder.LITTLE_ENDIAN);
-
-            for (int i = 0; i < data.length; i++) {
-                data[i] = buffer.getFloat();
-            }
-
-            result = Tensors.create(shape, data);
-        } else {
-            List<Float> rawList = tensor.getFloatDataList();
-            result = Tensors.create(shape);
-
-            float[] data = result.data();
-            int len = Math.min(data.length, rawList.size());
-
-            for (int i = 0; i < len; i++) {
-                data[i] = rawList.get(i);
-            }
+        for (int i = 0; i < data.length; i++) {
+            data[i] = switch (tensor.getDataType()) {
+                case DataType.FLOAT_VALUE -> binary ? raw.getFloat() : tensor.getFloatData(i);
+                case DataType.DOUBLE_VALUE -> (float) (binary ? raw.getDouble() : tensor.getDoubleData(i));
+                case DataType.INT32_VALUE -> binary ? raw.getInt() : tensor.getInt32Data(i);
+                case DataType.INT64_VALUE -> binary ? raw.getLong() : tensor.getInt64Data(i);
+                default -> throw new IllegalArgumentException("Unsupported ONNX tensor type " + tensor.getDataType());
+            };
         }
 
-        return result;
+        return Tensors.create(shape, data);
     }
 
     /**
@@ -429,11 +494,17 @@ public class OnnxFormat implements BinaryFormat<Graph> {
         private final Operation op;
         private final List<String> inputNames;
         private final Map<String, Tensor> constants;
+        private final Shape importedOutputShape;
 
         /**
          * Create a layer for the given operation and wiring.
          */
         public OnnxOperationLayer(Operation op, List<String> inputNames, Map<String, Tensor> constants) {
+            this(op, inputNames, constants, null);
+        }
+
+        private OnnxOperationLayer(Operation op, List<String> inputNames, Map<String, Tensor> constants, Shape outputShape) {
+            this.importedOutputShape = outputShape;
             this.op = op;
             this.inputNames = List.copyOf(inputNames);
             this.constants = new HashMap<>(constants);
@@ -485,43 +556,15 @@ public class OnnxFormat implements BinaryFormat<Graph> {
          */
         @Override
         public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
-            List<Tensor> dummies = new ArrayList<>();
-            int idx = 0;
-
-            for (String name : inputNames) {
-                Tensor c = constants.get(name);
-
-                if (c != null) {
-                    dummies.add(Tensors.zeros(Shape.of(c.shape().dims())));
-                } else {
-                    if (idx >= inputShapes.size()) {
-                        throw Commons.illegalState("Not enough input shapes for ONNX op %s: expected at least %d non-constant inputs",
-                            op.getClass().getSimpleName(), inputNames.size() - constants.size());
-                    }
-
-                    Shape s = inputShapes.get(idx++);
-                    // Prepend batch 1 since runtime tensors carry a batch dim while static shapes do not.
-                    int[] dims = s.dims();
-                    int[] withBatch = new int[dims.length + 1];
-                    withBatch[0] = 1;
-                    System.arraycopy(dims, 0, withBatch, 1, dims.length);
-                    dummies.add(Tensors.zeros(Shape.of(withBatch)));
-                }
+            if (importedOutputShape != null) {
+                return List.of(importedOutputShape);
             }
 
-            Tensor out = op.compute(dummies.toArray(Tensor[]::new));
-            // Strip the batch dim again to keep the graph convention without batch.
-            int[] outShape = out.shape().dims();
-
-            if (outShape.length > 0 && outShape[0] == 1) {
-                outShape = Arrays.copyOfRange(outShape, 1, outShape.length);
-
-                if (outShape.length == 0) {
-                    outShape = new int[]{1};
-                }
-            }
-
-            return List.of(Shape.of(outShape));
+            Tensor[] inputs = inputShapes.stream()
+                .map(shape -> Tensors.zeros(shape).unsqueeze())
+                .toArray(Tensor[]::new);
+            Tensor output = forward(new StatesCache(), inputs)[0];
+            return List.of(layerShape(output.shape()));
         }
 
         /**
@@ -548,7 +591,20 @@ public class OnnxFormat implements BinaryFormat<Graph> {
                 }
             }
 
-            return new Tensor[]{ op.compute(full) };
+            if (full.length == op.requiredInputs() && Arrays.stream(full).anyMatch(Tensor::usesGrad)) {
+                return tensors(full[0].forward(op, Arrays.copyOfRange(full, 1, full.length)));
+            }
+
+            return tensors(op.compute(full));
+        }
+
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public Layer to(Device device) {
+            constants.replaceAll((name, tensor) -> device == null ? tensor.to(null) : GpuTensor.persistent(tensor, device));
+            return this;
         }
 
         /**
@@ -556,7 +612,7 @@ public class OnnxFormat implements BinaryFormat<Graph> {
          */
         @Override
         public Layer copy() {
-            return new OnnxOperationLayer(op, inputNames, constants);
+            return new OnnxOperationLayer(op, inputNames, constants, importedOutputShape);
         }
     }
 }

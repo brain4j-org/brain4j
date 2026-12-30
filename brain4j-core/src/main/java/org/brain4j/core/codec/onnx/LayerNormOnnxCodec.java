@@ -42,21 +42,6 @@ public class LayerNormOnnxCodec implements OnnxCodec<LayerNormOperation> {
      */
     @Override
     public LayerNormOperation decode(NodeProto node) {
-        float eps = 1e-5f;
-
-        for (AttributeProto attr : node.getAttributeList()) {
-            if ("epsilon".equals(attr.getName())) {
-                eps = attr.getF();
-                break;
-            }
-        }
-
-        if (node.getAttributeCount() > 0 && eps == 1e-5f) {
-            // legacy: first attribute is epsilon
-
-            try { eps = node.getAttribute(0).getF(); } catch (Exception ignored) {}
-        }
-
-        return new LayerNormOperation(eps);
+        return new LayerNormOperation(TensorOnnxCodecs.decimal(node, "epsilon", 1e-5f));
     }
 }

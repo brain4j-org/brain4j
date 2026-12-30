@@ -1,6 +1,9 @@
 package org.brain4j.core.codec.onnx;
 
+import com.google.protobuf.ByteString;
+
 import org.brain4j.core.codec.OnnxCodec;
+import org.brain4j.core.importing.onnx.ProtoOnnx.AttributeProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.NodeProto;
 import org.brain4j.math.activation.impl.GELU;
 import org.brain4j.math.tensor.autograd.impl.ActivationOperation;
@@ -29,7 +32,12 @@ public class GeluOnnxCodec implements OnnxCodec<ActivationOperation> {
      * {@inheritDoc}
      */
     @Override
-    public void encode(ActivationOperation op, NodeProto.Builder builder) {}
+    public void encode(ActivationOperation op, NodeProto.Builder builder) {
+        builder.addAttribute(AttributeProto.newBuilder()
+            .setName("approximate")
+            .setType(AttributeProto.AttributeType.STRING)
+            .setS(ByteString.copyFromUtf8("tanh")));
+    }
 
     /**
      * {@inheritDoc}
