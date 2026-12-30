@@ -10,7 +10,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,6 +30,8 @@ import org.brain4j.core.importing.SafeTensors;
 import org.brain4j.core.importing.format.BinaryFormat;
 import org.brain4j.core.importing.io.LayerIO;
 import org.brain4j.core.layer.Layer;
+import org.brain4j.core.layer.impl.transformer.PosEncodeLayer;
+import org.brain4j.core.layer.impl.transformer.Transformer;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Sequential;
 import org.brain4j.math.commons.Commons;
@@ -93,12 +95,14 @@ public class BrainFormat implements BinaryFormat<Sequential> {
             JsonNode architecture = root.get("architecture");
             Map<Integer, Layer> architectureMap = new TreeMap<>();
             Map<Integer, List<String>> layerWeights = new TreeMap<>();
+            Map<Integer, JsonNode> layerState = new TreeMap<>();
 
             for (JsonNode node : architecture) {
                 int index = node.get("index").asInt();
 
                 Layer layer = LayerIO.parse(node);
                 architectureMap.put(index, layer);
+                layerState.put(index, node);
 
                 JsonNode connections = node.get("weights");
                 List<String> ids = new ArrayList<>();
@@ -132,36 +136,97 @@ public class BrainFormat implements BinaryFormat<Sequential> {
 
             for (int i = 0; i < compiledLayers.size(); i++) {
                 Layer layer = compiledLayers.get(i);
-                Map<String, Tensor> params = layer.parameters();
-                List<String> ids = layerWeights.getOrDefault(i, Collections.emptyList());
+                restoreParameters(layer, layerWeights.getOrDefault(i, List.of()), weights);
 
-                for (String id : ids) {
-                    String[] parts = id.split("\\.", 3);
+                JsonNode state = layerState.get(i);
 
-                    if (parts.length != 3) {
-                        throw Commons.illegalArgument("Invalid weight id format: %s", id);
-                    }
+                if (state.path("frozen").asBoolean()) {
+                    layer.freeze();
+                }
 
-                    String name = parts[2];
-                    Tensor param = weights.get(id);
+                if (layer instanceof Transformer<?> block) {
+                    JsonNode frozen = state.path("frozen_sublayers");
+                    block.sublayers().forEach((name, owner) -> {
+                        boolean wasFrozen = frozen.path(name).asBoolean(owner.frozen());
 
-                    if (param == null) {
-                        throw Commons.illegalArgument("Missing tensor '%s' in safetensors payload", id);
-                    }
-
-                    Tensor target = params.get(name);
-
-                    if (target instanceof CpuTensor cpu && cpu.transposed() && param instanceof CpuTensor loaded) {
-                        param = loaded.packedCopy();
-                    }
-
-                    params.put(name, param.withGrad());
+                        if (wasFrozen && !owner.frozen()) {
+                            owner.freeze();
+                        } else if (!wasFrozen && owner.frozen()) {
+                            owner.unfreeze();
+                        }
+                    });
                 }
             }
 
             return model;
         } catch (Exception e) {
             throw new RuntimeException(e);
+        }
+    }
+
+    private static Map<String, Layer> parameterOwners(Layer layer) {
+        if (layer instanceof Transformer<?> block) {
+            return block.sublayers();
+        }
+
+        return Map.of("", layer);
+    }
+
+    private static Map<String, Tensor> checkpointWeights(Layer layer) {
+        Map<String, Tensor> result = new LinkedHashMap<>();
+
+        for (var entry : parameterOwners(layer).entrySet()) {
+            String prefix = entry.getKey().isEmpty() ? "" : entry.getKey() + ".";
+            entry.getValue().parameters().forEach((name, tensor) -> result.put(prefix + name, tensor));
+        }
+
+        if (layer instanceof PosEncodeLayer positions) {
+            result.put("positions", positions.table());
+        }
+
+        return result;
+    }
+
+    private static void restoreParameters(Layer layer, List<String> ids, Map<String, Tensor> weights) {
+        Map<String, Tensor> saved = new HashMap<>();
+
+        for (String id : ids) {
+            String[] parts = id.split("\\.", 3);
+            Tensor param = weights.get(id);
+
+            if (parts.length != 3 || param == null) {
+                throw Commons.illegalArgument("Invalid or missing checkpoint weight '%s'", id);
+            }
+
+            saved.put(parts[2], param);
+        }
+
+        if (layer instanceof PosEncodeLayer positions && saved.containsKey("positions")) {
+            positions.loadTable(saved.remove("positions"));
+        }
+
+        for (var entry : parameterOwners(layer).entrySet()) {
+            String prefix = entry.getKey().isEmpty() ? "" : entry.getKey() + ".";
+            Layer owner = entry.getValue();
+
+            for (var target : owner.parameters().entrySet()) {
+                String name = prefix + target.getKey();
+                Tensor value = saved.remove(name);
+
+                if (value == null || !Arrays.equals(value.shape().dims(), target.getValue().shape().dims())) {
+                    throw Commons.illegalArgument("Missing or incompatible weight '%s' in %s", name, LayerIO.type(layer));
+                }
+
+                if (target.getValue() instanceof CpuTensor cpu && cpu.transposed() && value instanceof CpuTensor loaded) {
+                    value = loaded.packedCopy();
+                }
+
+                target.setValue(value.withGrad());
+            }
+        }
+
+        if (!saved.isEmpty()) {
+            throw Commons.illegalArgument("Unexpected weights in %s: %s", LayerIO.type(layer), saved.keySet());
         }
     }
 
@@ -191,7 +256,7 @@ public class BrainFormat implements BinaryFormat<Sequential> {
 
                 LayerIO.write(layer, container);
 
-                for (Map.Entry<String, Tensor> entry : layer.parameters().entrySet()) {
+                for (Map.Entry<String, Tensor> entry : checkpointWeights(layer).entrySet()) {
                     String fullName = entry.getKey();
                     String id = "%s.%s.%s".formatted(type, i, fullName);
 
@@ -200,6 +265,13 @@ public class BrainFormat implements BinaryFormat<Sequential> {
                 }
 
                 container.put("index", i);
+                container.put("frozen", layer.frozen());
+
+                if (layer instanceof Transformer<?> block) {
+                    ObjectNode frozen = container.putObject("frozen_sublayers");
+                    block.sublayers().forEach((name, owner) -> frozen.put(name, owner.frozen()));
+                }
+
                 container.set("weights", weights);
 
                 architecture.add(container);

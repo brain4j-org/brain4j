@@ -63,7 +63,7 @@ public class SliceCodec implements JsonCodec<SliceLayer> {
             JsonNode node = jsonRanges.get(i);
             int start = node.get(0).intValue();
             int end = node.get(1).intValue();
-            int step = node.get(3).intValue();
+            int step = node.get(2).intValue();
             ranges[i] = new Range(start, end, step);
         }
 

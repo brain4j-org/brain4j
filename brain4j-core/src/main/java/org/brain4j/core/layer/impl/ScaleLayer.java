@@ -10,7 +10,6 @@ import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.scaler.FeatureScaler;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
-import org.brain4j.math.tensor.autograd.AutogradContext;
 
 /**
  * Applies feature scaling without changing shapes.
@@ -100,12 +99,7 @@ public class ScaleLayer extends Layer {
                 continue;
             }
 
-            Tensor result = config.scaler.transform(input);
-
-            AutogradContext context = input.autogradContext();
-            result.setAutogradContext(context);
-
-            outputs[i] = result;
+            outputs[i] = config.scaler.transform(input);
         }
 
         return outputs;

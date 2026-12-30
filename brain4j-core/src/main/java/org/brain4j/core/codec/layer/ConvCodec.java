@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
 import org.brain4j.core.layer.impl.ConvLayer;
+import org.brain4j.math.activation.impl.Linear;
 
 /**
  * Codec for {@link ConvLayer}.
@@ -48,8 +49,9 @@ public class ConvCodec implements JsonCodec<ConvLayer> {
         int filters = in.get("filters").asInt();
         int kernelWidth = in.get("kernel_width").asInt();
         int kernelHeight = in.get("kernel_height").asInt();
-        int stride = in.get("stride").asInt(1);
+        int stride = in.path("stride").asInt(1);
+        int padding = in.path("padding").asInt(0);
 
-        return new ConvLayer(filters, kernelWidth, kernelHeight, stride);
+        return new ConvLayer(filters, kernelWidth, kernelHeight, stride, padding, new Linear());
     }
 }

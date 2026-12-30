@@ -1,7 +1,9 @@
 package org.brain4j.core.layer.impl.transformer;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
@@ -92,6 +94,26 @@ public abstract class Transformer<T extends Transformer<T>> extends Layer {
      * @return the new block
      */
     protected abstract T copyBlock();
+
+    /**
+     * Returns the parameter-owning layers under stable checkpoint names.
+     *
+     * @return the named sublayers of this block
+     */
+    public Map<String, Layer> sublayers() {
+        Map<String, Layer> layers = new LinkedHashMap<>();
+        layers.put("norm1", norm1);
+        layers.put("attention", attention);
+        layers.put("norm2", norm2);
+        layers.put("up_proj", upProj);
+        layers.put("down_proj", downProj);
+
+        if (gateProj != null) {
+            layers.put("gate_proj", gateProj);
+        }
+
+        return layers;
+    }
 
     /**
      * Create the attention sublayer.

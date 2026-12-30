@@ -54,6 +54,14 @@ public interface TransformerCodec<T extends Transformer<?>> extends JsonCodec<T>
         Activation activation = parseActivation(in.get("activation"));
         Supplier<Layer> normSupplier = parseNormSupplier(in.get("norm"));
 
+        if (in.has("norm_epsilon")) {
+            double epsilon = in.get("norm_epsilon").asDouble();
+            String norm = in.path("norm").asText();
+            normSupplier = "rms_norm".equals(norm)
+                ? () -> new RMSNormLayer(epsilon)
+                : () -> new NormLayer(epsilon);
+        }
+
         return new Transformer.Config(dim, projDim, heads, dropout, gating, activation, normSupplier);
     }
 
@@ -90,6 +98,12 @@ public interface TransformerCodec<T extends Transformer<?>> extends JsonCodec<T>
         Layer normInstance = config.normSupplier().get();
         JsonCodec<? extends Layer> codec = (JsonCodec<? extends Layer>) LayerIO.LAYER_CODECS.get(normInstance.getClass());
         out.put("norm", codec.type());
+
+        if (normInstance instanceof NormLayer norm) {
+            out.put("norm_epsilon", norm.config().epsilon());
+        } else if (normInstance instanceof RMSNormLayer norm) {
+            out.put("norm_epsilon", norm.config().epsilon());
+        }
     }
 
     /**

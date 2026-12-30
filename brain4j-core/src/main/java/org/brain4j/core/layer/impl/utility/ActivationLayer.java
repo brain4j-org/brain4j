@@ -91,7 +91,7 @@ public class ActivationLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        return new ActivationLayer(config);
+        return new ActivationLayer(activation);
     }
 
     /**

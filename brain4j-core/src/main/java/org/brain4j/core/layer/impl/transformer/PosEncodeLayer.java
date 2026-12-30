@@ -49,12 +49,41 @@ public class PosEncodeLayer extends Layer {
      * @param weights the table with shape [length, dimension]
      */
     public PosEncodeLayer(int length, int dimension, Tensor weights) {
-        this.config = new Config(length, dimension);
+        this(length, dimension);
+        loadTable(weights);
+    }
+
+    /**
+     * Restores the positional rows from a checkpoint.
+     *
+     * @param weights table of shape [length, dimension]
+     */
+    public void loadTable(Tensor weights) {
+        if (weights.rank() != 2 || weights.shapeAt(0) != config.length || weights.shapeAt(1) != config.dimension) {
+            throw new IllegalArgumentException("Invalid positional embedding table shape " + weights.shape());
+        }
+
+        embeddings.clear();
 
         for (int i = 0; i < config.length; i++) {
-            Tensor slice = weights.slice(Range.point(i), Range.all());
-            embeddings.put(i, slice.squeeze());
+            embeddings.put(i, weights.slice(Range.point(i), Range.all()).reshape(config.dimension));
         }
+    }
+
+    /**
+     * Collects the configured positional rows for serialization.
+     *
+     * @return a CPU tensor of shape [length, dimension]
+     */
+    public Tensor table() {
+        Tensor table = Tensors.zeros(config.length, config.dimension);
+
+        for (int i = 0; i < config.length; i++) {
+            Tensor row = embeddings.computeIfAbsent(i, index -> generate(index, config.dimension));
+            System.arraycopy(row.data(), 0, table.data(), i * config.dimension, config.dimension);
+        }
+
+        return table;
     }
 
     /**
@@ -70,7 +99,7 @@ public class PosEncodeLayer extends Layer {
     @Override
     public void initWeights(List<Shape> inputShapes, RandomGenerator rng) {
         for (int i = 0; i < config.length; i++) {
-            embeddings.put(i, generate(i, config.dimension));
+            embeddings.computeIfAbsent(i, index -> generate(index, config.dimension));
         }
     }
 
@@ -143,7 +172,8 @@ public class PosEncodeLayer extends Layer {
     @Override
     public Layer copy() {
         PosEncodeLayer copy = new PosEncodeLayer(config);
-        copy.embeddings.putAll(embeddings);
+        copyParameters(copy);
+        embeddings.forEach((index, row) -> copy.embeddings.put(index, row.copy()));
 
         return copy;
     }

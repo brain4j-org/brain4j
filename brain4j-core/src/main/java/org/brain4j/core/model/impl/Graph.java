@@ -176,7 +176,7 @@ public class Graph implements Model {
             n.layer().to(device);
         }
 
-        return new Graph(copy, device, seed, true);
+        return copyWithInputs(copy, device, cache);
     }
 
     /**
@@ -196,7 +196,10 @@ public class Graph implements Model {
             node.layer().to(device);
         }
 
-        return new Graph(output, device, seed, true);
+        Graph graph = new Graph(output, device, seed, true);
+        graph.input.clear();
+        graph.input.addAll(input);
+        return graph;
     }
 
     /**
@@ -206,7 +209,7 @@ public class Graph implements Model {
     public Graph copy() {
         Map<Node, Node> cache = new HashMap<>();
         List<Node> copy = output.stream().map(n -> n.copy(cache)).toList();
-        return new Graph(copy, device, seed, true);
+        return copyWithInputs(copy, device, cache);
     }
 
     /**
@@ -215,6 +218,17 @@ public class Graph implements Model {
     @Override
     public List<Layer> layers() {
         return topology.stream().map(Node::layer).toList();
+    }
+
+    private Graph copyWithInputs(List<Node> outputs, Device target, Map<Node, Node> copies) {
+        Graph graph = new Graph(outputs, target, seed, true);
+        graph.input.clear();
+
+        for (Node node : input) {
+            graph.input.add(copies.get(node));
+        }
+
+        return graph;
     }
 
     /**

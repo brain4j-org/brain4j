@@ -206,6 +206,9 @@ public abstract class Layer implements Copyable<Layer>, ModelBlock {
         other.parameters.clear();
         other.parameters.putAll(newParameters);
         other.frozen = this.frozen;
+        other.activation = activation;
+        other.weightInit = weightInit;
+        other.clipper = clipper;
     }
 
     /**
