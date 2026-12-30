@@ -4,6 +4,10 @@ on:
   push:
     branches: ["3.0", "main"]
 
+concurrency:
+  group: build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -60,6 +64,22 @@ jobs:
         with:
           name: continuous-build
           path: release
+
+      - name: Move continuous tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ref="repos/${GITHUB_REPOSITORY}/git/refs/tags/continuous"
+
+          if gh api "$ref" >/dev/null 2>&1; then
+            gh api --method PATCH "$ref" \
+              -f sha="$GITHUB_SHA" \
+              -F force=true >/dev/null
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/tags/continuous" \
+              -f sha="$GITHUB_SHA" >/dev/null
+          fi
 
       - name: Create or update continuous release
         uses: ncipollo/release-action@v1
