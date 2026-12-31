@@ -72,7 +72,9 @@ public class EvaluationResult {
         this.accuracy = (double) totalCorrect / (totalCorrect + totalIncorrect);
         this.precision = precisionSum / classes;
         this.recall = recallSum / classes;
-        this.f1Score = (precision + recall) > 0 ? 2 * (precision * recall) / (precision + recall) : 0;
+        this.f1Score = (this.precision + this.recall) > 0
+            ? 2 * (this.precision * this.recall) / (this.precision + this.recall)
+            : 0;
         this.totalDeviation = calculateDeviation();
     }
 
