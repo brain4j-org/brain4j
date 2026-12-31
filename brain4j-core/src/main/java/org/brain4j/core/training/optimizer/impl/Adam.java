@@ -161,6 +161,13 @@ public class Adam implements Optimizer {
         return learningRate;
     }
 
+    public void setLearningRate(double learningRate) {
+        if (!Double.isFinite(learningRate) || learningRate <= 0) {
+            throw new IllegalArgumentException("Learning rate must be finite and positive");
+        }
+        this.learningRate = learningRate;
+    }
+
     /**
      * Returns the Adam configuration.
      *

@@ -48,7 +48,12 @@ public record CrossEntropy(Tensor classWeights) implements LossFunction {
     public Tensor delta(Tensor output, Tensor target, Tensor derivative) {
         Tensor error = output.sub(target);
 
-        return classWeights == null ? error : error.mul(classWeights);
+        if (classWeights == null) {
+            return error;
+        }
+
+        Tensor targetWeight = target.mul(classWeights).sum(-1, true);
+        return error.mul(targetWeight);
     }
 
     /**

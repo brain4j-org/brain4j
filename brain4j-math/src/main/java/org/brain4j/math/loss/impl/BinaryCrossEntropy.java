@@ -29,7 +29,7 @@ public record BinaryCrossEntropy(Tensor classWeights) implements LossFunction {
             double w = 1.0;
 
             if (classWeights != null) {
-                int cls = i % numClasses;
+                int cls = numClasses == 1 ? (y >= 0.5 ? 1 : 0) : i % numClasses;
                 w = classWeights.get(cls);
             }
 
