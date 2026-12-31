@@ -39,17 +39,25 @@ public record Sequential(Graph graph, ModelLayout layout, Device device, List<La
      * @param seed the weight initialization seed
      */
     public Sequential(ModelLayout layout, Device device, int seed) {
-        this(buildGraph(layout, seed), layout, device, layout.buildLayerList(), seed);
+        this(compile(layout, seed), layout, device, seed);
     }
 
-    private static Graph buildGraph(ModelLayout layout, int seed) {
+    private Sequential(CompiledModel compiled, ModelLayout layout, Device device, int seed) {
+        this(compiled.graph(), layout, device, compiled.layers(), seed);
+    }
+
+    private static CompiledModel compile(ModelLayout layout, int seed) {
+        List<Layer> layers = layout.buildLayerList();
         Node lastNode = Node.input(layout.inputShape());
 
-        for (Layer current : layout.buildLayerList()) {
+        for (Layer current : layers) {
             lastNode = current.apply(lastNode);
         }
 
-        return Graph.of(seed, lastNode);
+        return new CompiledModel(Graph.of(seed, lastNode), layers);
+    }
+
+    private record CompiledModel(Graph graph, List<Layer> layers) {
     }
 
     /**
