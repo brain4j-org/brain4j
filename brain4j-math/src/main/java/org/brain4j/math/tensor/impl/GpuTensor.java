@@ -2,6 +2,7 @@ package org.brain4j.math.tensor.impl;
 
 import java.util.Arrays;
 
+import org.silicon.api.SiliconException;
 import org.silicon.api.backend.BackendType;
 import org.silicon.api.device.ComputeBuffer;
 import org.silicon.api.function.ComputeModule;
@@ -68,7 +69,7 @@ public class GpuTensor extends BaseTensor {
         this(device, shape, strides);
 
         if (data.length != 0) {
-            dataBuffer().write(data);
+            writeBuffer(dataBuffer(), data);
         }
 
     }
@@ -104,7 +105,7 @@ public class GpuTensor extends BaseTensor {
             });
 
             if (data.length != 0) {
-                this.dataBuffer.write(data);
+                writeBuffer(this.dataBuffer, data);
             }
 
         }
@@ -129,7 +130,7 @@ public class GpuTensor extends BaseTensor {
 
         this.stridesBuffer = device.acquire(stridesKey, () -> device.createBuffer(strides));
         this.dataBuffer = device.acquire(dataKey, otherBuffer::copy);
-        otherBuffer.copyInto(dataBuffer);
+        copyBuffer(otherBuffer, dataBuffer);
     }
 
     /**
@@ -1142,9 +1143,9 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public float[] data() {
-        device.queue().await();
+        awaitQueue();
         float[] buffer = new float[size];
-        dataBuffer.get(buffer);
+        readBuffer(dataBuffer, buffer);
         return buffer;
     }
 
@@ -1153,14 +1154,14 @@ public class GpuTensor extends BaseTensor {
      */
     @Override
     public Tensor set(float value, int... indices) {
-        device.queue().await();
+        awaitQueue();
 
         int offset = linearIndex(indices);
         float[] buffer = new float[size];
 
-        dataBuffer.get(buffer);
+        readBuffer(dataBuffer, buffer);
         buffer[offset] = value;
-        dataBuffer.write(buffer);
+        writeBuffer(dataBuffer, buffer);
         return this;
     }
 
@@ -1430,7 +1431,7 @@ public class GpuTensor extends BaseTensor {
         GpuTensor result = new GpuTensor(device, shape);
 
         if (!transposed) {
-            dataBuffer.copyInto(result.dataBuffer, device.queue());
+            copyBuffer(dataBuffer, result.dataBuffer, device.queue());
             return result;
         }
 
@@ -1494,5 +1495,45 @@ public class GpuTensor extends BaseTensor {
         throw new UnsupportedOperationException(
             "Raw native memory handles are not available in the Silicon GPU backend"
         );
+    }
+
+    private void awaitQueue() {
+        try {
+            device.queue().await();
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to await Silicon queue", exception);
+        }
+    }
+
+    private static void readBuffer(ComputeBuffer source, float[] destination) {
+        try {
+            source.get(destination);
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to read Silicon buffer", exception);
+        }
+    }
+
+    private static void writeBuffer(ComputeBuffer target, float[] source) {
+        try {
+            target.write(source);
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to write Silicon buffer", exception);
+        }
+    }
+
+    private static void copyBuffer(ComputeBuffer source, ComputeBuffer target) {
+        try {
+            source.copyInto(target);
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to copy Silicon buffer", exception);
+        }
+    }
+
+    private static void copyBuffer(ComputeBuffer source, ComputeBuffer target, org.silicon.api.kernel.ComputeQueue queue) {
+        try {
+            source.copyInto(target, queue);
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to copy Silicon buffer", exception);
+        }
     }
 }

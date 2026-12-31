@@ -1,5 +1,6 @@
 package org.brain4j.math.clipper.impl;
 
+import org.silicon.api.SiliconException;
 import org.silicon.api.device.ComputeBuffer;
 import org.silicon.api.kernel.ComputeSize;
 
@@ -67,7 +68,7 @@ public record L2Clipper(double scale) implements GradientClipper {
                 .intVal(length)
                 .launch(queue.queue(), new ComputeSize(length, 1, 1));
 
-            queue.queue().await();
+            await(queue);
         } finally {
             freeQuietly(scaleBuffer);
             freeQuietly(normBuffer);
@@ -138,7 +139,7 @@ public record L2Clipper(double scale) implements GradientClipper {
                 .intVal(currentCount)
                 .launch(queue.queue(), new ComputeSize(nextCount * REDUCTION_BLOCK_SIZE, 1, 1), localSize);
 
-            queue.queue().await();
+            await(queue);
             freeQuietly(current);
             current = next;
             currentCount = nextCount;
@@ -157,8 +158,20 @@ public record L2Clipper(double scale) implements GradientClipper {
     }
 
     private static void freeQuietly(ComputeBuffer buffer) {
-        if (buffer != null && buffer.isAlive()) {
-            buffer.free();
+        if (buffer != null && buffer.alive()) {
+            try {
+                buffer.free();
+            } catch (SiliconException exception) {
+                throw new RuntimeException("Failed to free Silicon buffer", exception);
+            }
+        }
+    }
+
+    private static void await(GpuContext.QueueHandle queue) {
+        try {
+            queue.queue().await();
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to await Silicon queue", exception);
         }
     }
 }

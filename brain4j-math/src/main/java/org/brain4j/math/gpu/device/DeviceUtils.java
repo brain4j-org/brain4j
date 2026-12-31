@@ -9,6 +9,7 @@ import java.util.List;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import org.silicon.api.Silicon;
+import org.silicon.api.SiliconException;
 import org.silicon.api.backend.BackendType;
 import org.silicon.api.backend.ComputeBackend;
 import org.silicon.api.device.ComputeDevice;
@@ -85,7 +86,7 @@ public class DeviceUtils {
      * @return device names in index order
      */
     public static List<String> allDeviceNames() {
-        ComputeBackend backend = Silicon.backend();
+        ComputeBackend backend = backend();
 
         if (backend == null) {
             throw new IllegalStateException("Backend is null! Make sure to import at least one backend!");
@@ -93,7 +94,12 @@ public class DeviceUtils {
 
         List<String> names = new ArrayList<>();
 
-        int count = backend.deviceCount();
+        int count;
+        try {
+            count = backend.deviceCount();
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to query Silicon devices", exception);
+        }
 
         for (int i = 0; i < count; i++) {
             try {
@@ -114,7 +120,7 @@ public class DeviceUtils {
      * @return active backend type
      */
     public static BackendType getBackendType() {
-        return Silicon.backend().type();
+        return backend().type();
     }
 
     /**
@@ -123,7 +129,7 @@ public class DeviceUtils {
      * @return active backend
      */
     public static ComputeBackend getBackend() {
-        return Silicon.backend();
+        return backend();
     }
 
     /**
@@ -132,7 +138,19 @@ public class DeviceUtils {
      * @param backendType backend to activate
      */
     public static void chooseBackend(BackendType backendType) {
-        Silicon.chooseBackend(backendType);
+        try {
+            Silicon.chooseBackend(backendType);
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to select Silicon backend", exception);
+        }
+    }
+
+    private static ComputeBackend backend() {
+        try {
+            return Silicon.backend();
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to query Silicon backend", exception);
+        }
     }
 
     /**

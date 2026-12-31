@@ -1,5 +1,6 @@
 package org.brain4j.math.gpu.ops;
 
+import org.silicon.api.SiliconException;
 import java.util.Arrays;
 
 import org.silicon.api.kernel.ComputeSize;
@@ -180,8 +181,12 @@ public final class FlashAttention {
         GpuTensor dK = new GpuTensor(device, key.shape().dims());
         GpuTensor dV = new GpuTensor(device, value.shape().dims());
 
-        dK.dataBuffer().write(new float[dK.size()]);
-        dV.dataBuffer().write(new float[dV.size()]);
+        try {
+            dK.dataBuffer().write(new float[dK.size()]);
+            dV.dataBuffer().write(new float[dV.size()]);
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to clear FlashAttention gradients", exception);
+        }
 
         try (GpuContext.QueueHandle queue = GpuContext.getOrCreateQueue(device)) {
             KernelFactory.create(device, "flash_attention_backward_tiled")

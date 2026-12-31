@@ -1,5 +1,6 @@
 package org.brain4j.math.operations.attention;
 
+import org.silicon.api.SiliconException;
 import org.silicon.api.device.ComputeBuffer;
 import org.silicon.api.kernel.ComputeSize;
 
@@ -52,7 +53,7 @@ final class GpuCachedAttention implements CachedAttention {
 
         int rows = qkv.shapeAt(1);
 
-        if (!(qkv instanceof GpuTensor gpu) || gpu.device() != device || !history.isAlive()
+        if (!(qkv instanceof GpuTensor gpu) || gpu.device() != device || !history.alive()
             || gpu.strides()[2] != 1 || gpu.strides()[1] != 3 * width || gpu.strides()[0] != rows * 3 * width
             || position != length || rows > capacity - position || qkv.shapeAt(0) != batch || qkv.shapeAt(2) != 3 * width) {
             throw new IllegalArgumentException("Incompatible input for cached GPU attention");
@@ -83,9 +84,13 @@ final class GpuCachedAttention implements CachedAttention {
      */
     @Override
     public void close() {
-        if (history.isAlive()) {
-            device.queue().await();
-            history.free();
+        if (history.alive()) {
+            try {
+                device.queue().await();
+                history.free();
+            } catch (SiliconException exception) {
+                throw new RuntimeException("Failed to release cached attention buffer", exception);
+            }
         }
     }
 }

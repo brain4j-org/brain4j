@@ -5,6 +5,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.silicon.api.function.ComputeFunction;
 import org.silicon.api.function.ComputeModule;
+import org.silicon.api.SiliconException;
 import org.silicon.api.kernel.ComputeQueue;
 
 import org.brain4j.math.gpu.device.Device;
@@ -41,7 +42,7 @@ public class GpuContext {
      */
     public static void register(Device device, String kernelName, ComputeModule module) {
         try {
-            ComputeFunction function = module.getFunction(kernelName);
+            ComputeFunction function = module.function(kernelName);
             register(device, kernelName, function);
         } catch (Throwable e) {
             throw new RuntimeException("Failed to register kernel " + kernelName, e);
@@ -123,7 +124,11 @@ public class GpuContext {
             return new QueueHandle(queue, false);
         }
 
-        return new QueueHandle(device.context().createQueue(), true);
+        try {
+            return new QueueHandle(device.context().createQueue(), true);
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to create a temporary Silicon queue", exception);
+        }
     }
 
     /**
@@ -158,8 +163,12 @@ public class GpuContext {
         @Override
         public void close() {
             if (temporary) {
-                queue.await();
-                queue.free();
+                try {
+                    queue.await();
+                    queue.free();
+                } catch (SiliconException exception) {
+                    throw new RuntimeException("Failed to close temporary Silicon queue", exception);
+                }
             }
 
         }

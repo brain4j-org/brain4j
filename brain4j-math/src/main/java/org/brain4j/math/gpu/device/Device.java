@@ -2,9 +2,9 @@ package org.brain4j.math.gpu.device;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Supplier;
-
 import org.silicon.api.Silicon;
+import org.silicon.api.SiliconException;
+import org.silicon.api.SiliconResults;
 import org.silicon.api.cache.MemoryPool;
 import org.silicon.api.cache.Pooled;
 import org.silicon.api.device.ComputeBuffer;
@@ -58,7 +58,6 @@ public class Device {
         Thread current = Thread.currentThread();
 
         if (current != threadContext) {
-            context.syncThread();
             threadContext = current;
         }
     }
@@ -69,9 +68,7 @@ public class Device {
     public synchronized void createResources() {
         ensureSameThread();
 
-        if (queue != null) {
-            queue.await();
-        }
+        awaitQueue();
 
         if (!pooledQueue.isEmpty()) {
             pooledQueue.forEach(Pooled::close);
@@ -84,13 +81,17 @@ public class Device {
      *
      * @return the acquired buffer
      */
-    public synchronized ComputeBuffer acquire(TensorKey key, Supplier<ComputeBuffer> allocator) {
+    public synchronized ComputeBuffer acquire(TensorKey key, SiliconResults.ThrowingSupplier<ComputeBuffer> allocator) {
         ensureSameThread();
 
-        Pooled pooled = memoryPool.acquire(key, allocator);
-        pooledQueue.add(pooled);
+        try {
+            Pooled pooled = memoryPool.acquire(key, allocator);
+            pooledQueue.add(pooled);
 
-        return pooled.value();
+            return pooled.value();
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to acquire Silicon buffer", exception);
+        }
     }
 
     /**
@@ -198,12 +199,15 @@ public class Device {
     public synchronized void free() {
         ensureSameThread();
 
-        if (queue != null) {
-            queue.await();
-            queue.free();
+        try {
+            if (queue != null) {
+                queue.await();
+                queue.free();
+            }
+            memoryPool.free();
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to free Silicon device resources", exception);
         }
-
-        memoryPool.free();
     }
 
     /**
@@ -212,12 +216,21 @@ public class Device {
     public synchronized void closeResources() {
         ensureSameThread();
 
-        if (queue != null) {
-            queue.await();
-        }
+        awaitQueue();
 
         pooledQueue.forEach(Pooled::close);
         pooledQueue.clear();
+    }
+
+    private void awaitQueue() {
+        if (queue == null) {
+            return;
+        }
+        try {
+            queue.await();
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to await Silicon queue", exception);
+        }
     }
 
     /**

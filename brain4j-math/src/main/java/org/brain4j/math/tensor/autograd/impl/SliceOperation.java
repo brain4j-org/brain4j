@@ -1,5 +1,6 @@
 package org.brain4j.math.tensor.autograd.impl;
 
+import org.silicon.api.SiliconException;
 import org.silicon.api.device.ComputeBuffer;
 
 import org.brain4j.math.Tensors;
@@ -71,7 +72,11 @@ public record SliceOperation(Range... ranges) implements Operation {
         GpuTensor reshapedGradOutput = (GpuTensor) gradOutput.reshape(expectedOutputShape);
         Device device = input.device();
         GpuTensor gradInput = new GpuTensor(device, inputShape);
-        gradInput.dataBuffer().write(new float[gradInput.size()]);
+        try {
+            gradInput.dataBuffer().write(new float[gradInput.size()]);
+        } catch (SiliconException exception) {
+            throw new RuntimeException("Failed to clear slice gradient buffer", exception);
+        }
 
         int[] starts = new int[inputShape.length];
         int[] steps = new int[inputShape.length];
