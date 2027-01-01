@@ -3,7 +3,9 @@ package org.brain4j.math.data;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
+import org.brain4j.math.gpu.device.Device;
 import org.brain4j.math.operations.attention.CachedAttention;
 import org.brain4j.math.tensor.Tensor;
 
@@ -15,6 +17,7 @@ public class StatesCache implements AutoCloseable {
 
     private final Map<Object, Tensor> tensorCache;
     private final Map<String, Tensor[]> states;
+    private final Map<Object, Recurrent> recurrent;
     private final boolean training;
     private final int capacity;
     private final Map<Object, CachedAttention> attention;
@@ -64,6 +67,7 @@ public class StatesCache implements AutoCloseable {
         this.training = training;
         this.capacity = capacity;
         this.attention = capacity == 0 ? Map.of() : new IdentityHashMap<>();
+        this.recurrent = capacity == 0 ? Map.of() : new IdentityHashMap<>();
         this.states = new HashMap<>();
         this.tensorCache = new HashMap<>();
     }
@@ -122,6 +126,32 @@ public class StatesCache implements AutoCloseable {
         return context;
     }
 
+    private record Recurrent(int batch, int next, Device device, Object value) {}
+
+    /** Checks the chunk before handing out mutable state. Each layer consumes each position exactly once. */
+    public <S> S recurrentState(Object layer, Class<S> type, int batch, int rows, Supplier<S> initial) {
+        return recurrentState(layer, type, batch, rows, null, initial);
+    }
+
+    public <S> S recurrentState(Object layer, Class<S> type, int batch, int rows, Device device, Supplier<S> initial) {
+        checkLength(rows);
+        Recurrent saved = recurrent.get(layer);
+        if (position != (saved == null ? 0 : saved.next)) {
+            throw new IllegalStateException("Recurrent state is out of sync with decoding position " + position);
+        }
+        if (saved != null && batch != saved.batch) {
+            throw new IllegalArgumentException("Batch size cannot change during decoding");
+        }
+
+        if (saved != null && saved.device != device) {
+            throw new IllegalArgumentException("Device cannot change during decoding");
+        }
+        S state = saved == null ? initial.get() : type.cast(saved.value);
+        recurrent.put(layer, new Recurrent(batch, position + rows, device, state));
+        pendingRows = rows;
+        return state;
+    }
+
     private void checkLength(int length) {
         if (closed || !isDecoding()) {
             throw new IllegalStateException("An active decoding session is required");
@@ -133,7 +163,7 @@ public class StatesCache implements AutoCloseable {
     }
 
     /**
-     * Releases the per-layer attention buffers after the last prediction.
+     * Releases the per-layer attention and recurrent buffers after the last prediction.
      */
     @Override
     public void close() {
@@ -141,6 +171,16 @@ public class StatesCache implements AutoCloseable {
             closed = true;
             attention.values().forEach(CachedAttention::close);
             attention.clear();
+            for (Recurrent state : recurrent.values()) {
+                if (state.value instanceof AutoCloseable resource) {
+                    try {
+                        resource.close();
+                    } catch (Exception e) {
+                        throw new IllegalStateException("Failed to close recurrent state", e);
+                    }
+                }
+            }
+            recurrent.clear();
         }
     }
 

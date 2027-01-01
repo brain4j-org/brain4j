@@ -1238,7 +1238,7 @@ public abstract class BaseTensor implements Tensor {
     @Override
     public void backward(Tensor gradOutput) {
         Objects.requireNonNull(autogradContext, "Autograd is not enabled for this tensor");
-        autogradContext.backward(gradOutput);
+        autogradContext.backward(this instanceof GpuTensor gpu ? gradOutput.to(gpu.device()) : gradOutput);
     }
 
     /**

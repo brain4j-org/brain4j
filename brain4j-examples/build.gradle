@@ -50,3 +50,12 @@ tasks.register('runGpt2', JavaExec) {
     maxHeapSize = '2g'
     jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
+
+tasks.register('runMamba', JavaExec) {
+    group = 'application'
+    description = 'Trains Mamba-1, Mamba-2 and Mamba-3 on previous-symbol recall.'
+    javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.brain4j.examples.mamba.MambaExample'
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}

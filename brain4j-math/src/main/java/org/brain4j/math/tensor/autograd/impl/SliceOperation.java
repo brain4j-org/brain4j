@@ -1,6 +1,5 @@
 package org.brain4j.math.tensor.autograd.impl;
 
-import org.silicon.api.SiliconException;
 import org.silicon.api.device.ComputeBuffer;
 
 import org.brain4j.math.Tensors;
@@ -72,11 +71,6 @@ public record SliceOperation(Range... ranges) implements Operation {
         GpuTensor reshapedGradOutput = (GpuTensor) gradOutput.reshape(expectedOutputShape);
         Device device = input.device();
         GpuTensor gradInput = new GpuTensor(device, inputShape);
-        try {
-            gradInput.dataBuffer().write(new float[gradInput.size()]);
-        } catch (SiliconException exception) {
-            throw new RuntimeException("Failed to clear slice gradient buffer", exception);
-        }
 
         int[] starts = new int[inputShape.length];
         int[] steps = new int[inputShape.length];
@@ -95,13 +89,16 @@ public record SliceOperation(Range... ranges) implements Operation {
         ComputeBuffer startsBuffer = device.acquire(startsKey, () -> device.createBuffer(starts));
         ComputeBuffer stepsBuffer = device.acquire(stepsKey, () -> device.createBuffer(steps));
 
-        int[] scatterStrides = Tensors.computeStrides(inputShape);
-
         try (GpuContext.QueueHandle queue = GpuContext.getOrCreateQueue(device)) {
+            // A recycled buffer can contain an earlier gradient outside this slice.
+            KernelFactory.create(device, "fill_const")
+                .buffer(gradInput.dataBuffer()).floatVal(0).intVal(gradInput.size())
+                .launch(queue.queue(), gradInput.size());
+
             KernelFactory.create(device, "slice_backward_scatter")
                 .buffer(reshapedGradOutput.dataBuffer())
                 .buffer(gradInput.dataBuffer())
-                .buffer(device.createBuffer(scatterStrides))
+                .buffer(gradInput.stridesBuffer())
                 .buffer(reshapedGradOutput.stridesBuffer())
                 .buffer(outputShapeBuffer)
                 .buffer(startsBuffer)
