@@ -843,8 +843,8 @@ public class GpuTensor extends BaseTensor {
         result.setAutogradContext(autogradContext);
 
         try (GpuContext.QueueHandle qh = GpuContext.getOrCreateQueue(device)) {
-            int gx = Math.max(1, outerSize);
-            int gy = Math.max(1, innerSize);
+            ComputeSize globalSize = new ComputeSize(Math.max(1, outerSize), Math.max(1, innerSize), 1);
+            ComputeSize localSize = new ComputeSize(TILE_SIZE, TILE_SIZE, 1);
 
             KernelFactory.create(device, "sum_along_dim")
                 .buffer(dataBuffer)
@@ -852,7 +852,7 @@ public class GpuTensor extends BaseTensor {
                 .intVal(outerSize)
                 .intVal(reducedSize)
                 .intVal(innerSize)
-                .launch(qh.queue(), gx, gy);
+                .launch(qh.queue(), globalSize, localSize);
         } catch (Throwable e) {
 
             throw new RuntimeException("Failed to launch sum_along_dim kernel", e);
