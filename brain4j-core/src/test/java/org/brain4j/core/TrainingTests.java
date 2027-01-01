@@ -14,7 +14,7 @@ import org.brain4j.core.layer.impl.transformer.Embedding;
 import org.brain4j.core.layer.impl.transformer.PositionalEncoding;
 import org.brain4j.core.layer.impl.transformer.attention.MultiHeadAttention;
 import org.brain4j.core.layer.impl.utility.Activate;
-import org.brain4j.core.layer.impl.utility.Select;
+import org.brain4j.core.layer.impl.utility.SelectInput;
 import org.brain4j.core.layer.impl.utility.Slice;
 import org.brain4j.core.layer.impl.utility.Squeeze;
 import org.brain4j.core.model.Model;
@@ -140,7 +140,7 @@ public class TrainingTests {
         ModelLayout layout = ModelLayout.of(Shape.of(4),
             new Dense(4),
             new Dense(4),
-            new Select(0),
+            new SelectInput(0),
             new Dense(1)
         );
         

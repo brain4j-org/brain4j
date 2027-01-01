@@ -16,7 +16,7 @@ import org.brain4j.math.tensor.Tensor;
  * <p>Accepts one or more inputs of any shape. The configured index must refer
  * to an input in the list, and its shape is preserved.
  */
-public class Select extends Layer {
+public class SelectInput extends Layer {
 
     /**
      * Holds the selected input index.
@@ -28,14 +28,14 @@ public class Select extends Layer {
     /**
      * Create a layer selecting the given input index.
      */
-    public Select(int index) {
+    public SelectInput(int index) {
         this(new Config(index));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public Select(Config config) {
+    public SelectInput(Config config) {
         this.config = config;
     }
 
@@ -78,7 +78,7 @@ public class Select extends Layer {
      */
     @Override
     public Layer copy() {
-        return new Select(config);
+        return new SelectInput(config);
     }
 
     /**

@@ -25,7 +25,7 @@ import org.brain4j.core.importing.onnx.ProtoOnnx.TensorProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.TensorProto.DataType;
 import org.brain4j.core.layer.Node;
 import org.brain4j.core.layer.impl.GraphConv;
-import org.brain4j.core.layer.impl.utility.Select;
+import org.brain4j.core.layer.impl.utility.SelectInput;
 import org.brain4j.core.model.impl.Graph;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.data.StatesCache;
@@ -115,7 +115,7 @@ class OnnxConstantInputTest {
     @Test
     void meanAndExpandedContextPreserveValuesAndGradients() throws IOException {
         Node input = Node.input(Shape.of(2, 3));
-        Graph graph = Graph.of(new Select(0) {
+        Graph graph = Graph.of(new SelectInput(0) {
             /**
              * {@inheritDoc}
              */

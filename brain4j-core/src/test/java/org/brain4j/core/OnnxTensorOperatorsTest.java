@@ -24,7 +24,7 @@ import org.brain4j.core.layer.impl.Scale;
 import org.brain4j.core.layer.impl.transformer.Embedding;
 import org.brain4j.core.layer.impl.transformer.Transformer;
 import org.brain4j.core.layer.impl.utility.Activate;
-import org.brain4j.core.layer.impl.utility.Select;
+import org.brain4j.core.layer.impl.utility.SelectInput;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Graph;
 import org.brain4j.math.Tensors;
@@ -107,7 +107,7 @@ class OnnxTensorOperatorsTest {
 
     @Test
     void preservesTensorPowerFlipExtremaAndNamedMappings() throws IOException {
-        Graph model = model(Shape.of(2, 3), new Select(0) {
+        Graph model = model(Shape.of(2, 3), new SelectInput(0) {
             /**
              * {@inheritDoc}
              */
@@ -126,7 +126,7 @@ class OnnxTensorOperatorsTest {
 
     @Test
     void refusesToGuessTheMeaningOfAnonymousMappings() {
-        Graph graph = model(Shape.of(2), new Select(0) {
+        Graph graph = model(Shape.of(2), new SelectInput(0) {
             /**
              * {@inheritDoc}
              */

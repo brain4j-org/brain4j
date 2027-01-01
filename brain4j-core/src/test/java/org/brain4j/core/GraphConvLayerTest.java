@@ -4,7 +4,7 @@ import java.util.List;
 
 import org.brain4j.core.layer.Node;
 import org.brain4j.core.layer.impl.GraphConv;
-import org.brain4j.core.layer.impl.utility.Select;
+import org.brain4j.core.layer.impl.utility.SelectInput;
 import org.brain4j.core.model.impl.Graph;
 import org.brain4j.core.training.Trainer;
 import org.brain4j.core.training.TrainingConfig;
@@ -194,7 +194,7 @@ class GraphConvLayerTest {
         Node adjacency = Node.input(Shape.of(2, 2));
         GraphConv layer = new GraphConv(1);
         Node convolution = layer.apply(features, adjacency);
-        Graph graph = Graph.of(new Select(0).apply(convolution));
+        Graph graph = Graph.of(new SelectInput(0).apply(convolution));
 
         layer.param("weights").set(0, 0, 0);
         layer.param("bias").set(0, 0);
