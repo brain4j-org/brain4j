@@ -81,7 +81,7 @@ public class EvalMonitor implements Monitor {
         String firstMetric = regression
             ? Colored.renderText(" | R^2 Score: <blue>%.2f<reset>", r2)
             : Colored.renderText(" | Accuracy: <blue>%.2f%%<reset>", accuracy);
-        String secondMetric = regression ? "" : Colored.renderText(" | F1-Score: <green>%.2f%%<reset>", f1);
+        String secondMetric = regression ? "" : Colored.renderText(" | Macro F1: <green>%.2f%%<reset>", f1);
         String prefix = Colored.renderText("Epoch <yellow>%s<white>/<yellow>%s<white> ", epoch + 1, epochs);
 
         String message = prefix + lossMsg + firstMetric + secondMetric + "\n";

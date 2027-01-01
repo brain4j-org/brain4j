@@ -19,6 +19,7 @@ import org.brain4j.core.codec.clipper.HardClipperCodec;
 import org.brain4j.core.codec.clipper.L2ClipperCodec;
 import org.brain4j.core.codec.clipper.NoClipperCodec;
 import org.brain4j.core.codec.layer.ActivationCodec;
+import org.brain4j.core.codec.layer.ClassTokenCodec;
 import org.brain4j.core.codec.layer.ConcatCodec;
 import org.brain4j.core.codec.layer.ConvCodec;
 import org.brain4j.core.codec.layer.DenseCodec;
@@ -75,7 +76,7 @@ public class LayerIO {
         LAYER_CODECS.put(
             new DenseCodec(), new GraphConvCodec(), new LiquidCodec(), new NormCodec(), new ReshapeCodec(), new ConvCodec(), new LSTMCodec(),
             new DropoutCodec(), new MaxPoolCodec(), new RMSNormCodec(), new SqueezeCodec(), new SliceCodec(), new SelectCodec(),
-            new ConcatCodec(), new EmbeddingCodec(), new PosEncodeCodec(), new MultiHeadAttentionCodec(),
+            new ConcatCodec(), new ClassTokenCodec(), new EmbeddingCodec(), new PosEncodeCodec(), new MultiHeadAttentionCodec(),
             new MaskedMultiHeadAttentionCodec(), new TransformerEncoderCodec(), new TransformerDecoderCodec(),
             new ScaleCodec(), new ActivationCodec(), new OnnxOperationCodec()
         );

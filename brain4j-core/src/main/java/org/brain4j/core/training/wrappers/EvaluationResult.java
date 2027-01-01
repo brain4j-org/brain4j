@@ -56,7 +56,9 @@ public class EvaluationResult {
             }
         }
 
-        double precisionSum = 0, recallSum = 0;
+        double precisionSum = 0;
+        double recallSum = 0;
+        double f1Sum = 0;
 
         for (int i = 0; i < classes; i++) {
             double precision = (truePositives[i] + falsePositives[i]) > 0 ?
@@ -67,14 +69,18 @@ public class EvaluationResult {
 
             precisionSum += precision;
             recallSum += recall;
+
+            double twiceTruePositives = 2.0 * truePositives[i];
+            double denominator = twiceTruePositives + falsePositives[i] + falseNegatives[i];
+            if (denominator > 0) {
+                f1Sum += twiceTruePositives / denominator;
+            }
         }
 
         this.accuracy = (double) totalCorrect / (totalCorrect + totalIncorrect);
         this.precision = precisionSum / classes;
         this.recall = recallSum / classes;
-        this.f1Score = (this.precision + this.recall) > 0
-            ? 2 * (this.precision * this.recall) / (this.precision + this.recall)
-            : 0;
+        this.f1Score = classes > 0 ? f1Sum / classes : 0;
         this.totalDeviation = calculateDeviation();
     }
 
@@ -123,7 +129,7 @@ public class EvaluationResult {
         matrix.append(secondary.formatted("Accuracy:", "%.4f".formatted(accuracy)));
         matrix.append(secondary.formatted("Precision:", "%.4f".formatted(precision)));
         matrix.append(secondary.formatted("Recall:", "%.4f".formatted(recall)));
-        matrix.append(secondary.formatted("F1-score:", "%.4f".formatted(f1Score)));
+        matrix.append(secondary.formatted("Macro F1:", "%.4f".formatted(f1Score)));
 
         if (!classifications.isEmpty()) {
             divider = Commons.getHeader(" Confusion Matrix ", Commons.HEADER_CHAR);
@@ -261,9 +267,10 @@ public class EvaluationResult {
     }
 
     /**
-     * Returns the F1 score from precision and recall.
+     * Returns the unweighted mean of the per-class F1 scores.
+     * Classes without actual or predicted samples contribute zero.
      *
-     * @return the F1 score in [0, 1]
+     * @return the macro F1 score in [0, 1]
      */
     public double f1Score() {
         return f1Score;

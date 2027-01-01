@@ -154,8 +154,8 @@ function getChartMetricConfig(mode) {
     if (mode === "f1") {
         return {
             key: "f1_table",
-            label: "F1",
-            yTitle: "F1",
+            label: "Macro F1",
+            yTitle: "Macro F1",
             borderColor: "#20c997",
             backgroundColor: "rgba(32, 201, 151, 0.15)"
         };

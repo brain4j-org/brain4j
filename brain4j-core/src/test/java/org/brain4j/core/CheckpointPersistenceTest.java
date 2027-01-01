@@ -12,6 +12,7 @@ import org.brain4j.core.layer.Layer;
 import org.brain4j.core.layer.impl.ConvLayer;
 import org.brain4j.core.layer.impl.DenseLayer;
 import org.brain4j.core.layer.impl.RMSNormLayer;
+import org.brain4j.core.layer.impl.transformer.ClassTokenLayer;
 import org.brain4j.core.layer.impl.transformer.PosEncodeLayer;
 import org.brain4j.core.layer.impl.transformer.Transformer;
 import org.brain4j.core.layer.impl.utility.SliceLayer;
@@ -81,6 +82,25 @@ class CheckpointPersistenceTest {
         Sequential restored = roundTrip(model);
         assertTrue(restored.layers().getFirst().frozen());
         assertArrayEquals(rows.data(), restored.predict(new StatesCache(), Tensors.zeros(1, 2, 2))[0].data());
+    }
+
+    @Test
+    void classificationTokenIsSharedTrainableAndSaved() {
+        ClassTokenLayer layer = new ClassTokenLayer();
+        Sequential model = ModelLayout.of(Shape.of(2, 2), layer).compile(42);
+        Tensor token = layer.param("token");
+        token.set(7, 0, 0, 0);
+        token.set(9, 0, 0, 1);
+        Tensor inputs = Tensors.create(new int[] {2, 2, 2}, 1, 2, 3, 4, 5, 6, 8, 10);
+
+        Tensor output = model.predict(new StatesCache(true), inputs)[0];
+        float[] expected = {7, 9, 1, 2, 3, 4, 7, 9, 5, 6, 8, 10};
+        assertArrayEquals(expected, output.data());
+        output.backward(Tensors.ones(2, 3, 2));
+        assertArrayEquals(new float[] {2, 2}, token.grad().data());
+
+        Sequential restored = roundTrip(model);
+        assertArrayEquals(expected, restored.predict(inputs).data());
     }
 
     @Test
