@@ -52,7 +52,9 @@ public record CrossEntropy(Tensor classWeights) implements LossFunction {
             return error;
         }
 
+        // sum(-1, [batch, dim] * [dim], true) = [batch, 1]
         Tensor targetWeight = target.mul(classWeights).sum(-1, true);
+        // [batch, dim] * [batch, 1] = [batch, dim]
         return error.mul(targetWeight);
     }
 
