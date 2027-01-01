@@ -6,7 +6,7 @@ import org.brain4j.core.layer.impl.Concat;
 import org.brain4j.core.layer.impl.Conv2D;
 import org.brain4j.core.layer.impl.Dense;
 import org.brain4j.core.layer.impl.LSTM;
-import org.brain4j.core.layer.impl.LiquidTimeConstant;
+import org.brain4j.core.layer.impl.LTC;
 import org.brain4j.core.layer.impl.MaxPool2D;
 import org.brain4j.core.layer.impl.LayerNorm;
 import org.brain4j.core.layer.impl.Reshape;
@@ -48,7 +48,7 @@ class LayerShapeValidationTest {
 
     @Test
     void liquidChecksDeltasShape() {
-        LiquidTimeConstant layer = new LiquidTimeConstant(4);
+        LTC layer = new LTC(4);
         assertThrows(IllegalArgumentException.class, () -> layer.inferOutputShapes(
             List.of(Shape.of(3, 2), Shape.of(4))));
         assertThrows(IllegalArgumentException.class, () -> layer.forward(null,

@@ -15,13 +15,13 @@ import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.impl.GpuTensor;
 
 /**
- * Integrates a liquid time-constant recurrent state over time steps.
+ * Implements a Liquid Time-Constant (LTC) recurrent layer.
  * Use it for irregularly sampled sequences where adaptive dynamics help.
  *
  * <p>Accepts a signal tensor of shape {@code [batch, timesteps, features]} and
  * an optional time-delta tensor of shape {@code [batch, timesteps]}.
  */
-public class LiquidTimeConstant extends Layer {
+public class LTC extends Layer {
 
     /**
      * Configures the recurrent state and its integration over time.
@@ -38,28 +38,28 @@ public class LiquidTimeConstant extends Layer {
     /**
      * Create a layer with default solver settings.
      */
-    public LiquidTimeConstant(int hiddenDimension) {
+    public LTC(int hiddenDimension) {
         this(hiddenDimension, 6, 0.5, true);
     }
 
     /**
      * Create a layer with the given solver steps and output mode.
      */
-    public LiquidTimeConstant(int hiddenDimension, int solverSteps, boolean returnSequences) {
+    public LTC(int hiddenDimension, int solverSteps, boolean returnSequences) {
         this(hiddenDimension, solverSteps, 0.5, returnSequences);
     }
 
     /**
      * Create a layer with the given solver steps, time floor and output mode.
      */
-    public LiquidTimeConstant(int hiddenDimension, int solverSteps, double tauMin, boolean returnSequences) {
+    public LTC(int hiddenDimension, int solverSteps, double tauMin, boolean returnSequences) {
         this(new Config(hiddenDimension, solverSteps, tauMin, returnSequences));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public LiquidTimeConstant(Config config) {
+    public LTC(Config config) {
         this.config = config;
     }
 
@@ -107,7 +107,7 @@ public class LiquidTimeConstant extends Layer {
             requireRank("deltas shape (without batch)", deltas, 1, 1);
 
             if (deltas.dim(0) != signal.dim(0)) {
-                throw new IllegalArgumentException("LiquidTimeConstant: deltas timesteps must match signal timesteps");
+                throw new IllegalArgumentException("LTC: deltas timesteps must match signal timesteps");
             }
         }
 
@@ -135,7 +135,7 @@ public class LiquidTimeConstant extends Layer {
             deltas = inputs[1];
             requireRank("deltas", deltas.shape(), 2, 2);
             if (deltas.shapeAt(0) != input.shapeAt(0) || deltas.shapeAt(1) != input.shapeAt(1)) {
-                throw new IllegalArgumentException("LiquidTimeConstant: deltas must match signal batch and timesteps");
+                throw new IllegalArgumentException("LTC: deltas must match signal batch and timesteps");
             }
         }
 
@@ -200,7 +200,7 @@ public class LiquidTimeConstant extends Layer {
      */
     @Override
     public Layer copy() {
-        LiquidTimeConstant copy = new LiquidTimeConstant(config);
+        LTC copy = new LTC(config);
         copyParameters(copy);
 
         return copy;

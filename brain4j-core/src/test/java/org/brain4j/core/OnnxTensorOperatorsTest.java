@@ -17,7 +17,7 @@ import org.brain4j.core.layer.Layer;
 import org.brain4j.core.layer.impl.Conv2D;
 import org.brain4j.core.layer.impl.Dropout;
 import org.brain4j.core.layer.impl.LSTM;
-import org.brain4j.core.layer.impl.LiquidTimeConstant;
+import org.brain4j.core.layer.impl.LTC;
 import org.brain4j.core.layer.impl.MaxPool2D;
 import org.brain4j.core.layer.impl.RMSNorm;
 import org.brain4j.core.layer.impl.Scale;
@@ -92,7 +92,7 @@ class OnnxTensorOperatorsTest {
     void importsRecurrentConstantsAndTransformerShapeOperators() throws IOException {
         Tensor x = Tensors.create(new int[] {1, 3, 4}, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 
-        for (Layer layer : List.of(new LSTM(5, true), new LiquidTimeConstant(5), new Transformer.Decoder(4, 2, 0.5))) {
+        for (Layer layer : List.of(new LSTM(5, true), new LTC(5), new Transformer.Decoder(4, 2, 0.5))) {
             ModelProto proto = verify(model(Shape.of(3, 4), layer), x);
             assertEquals(5, node(proto, "Slice").getInputCount());
 

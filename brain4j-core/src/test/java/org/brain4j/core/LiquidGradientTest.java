@@ -4,7 +4,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import org.brain4j.core.layer.impl.LiquidTimeConstant;
+import org.brain4j.core.layer.impl.LTC;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.tensor.Shape;
@@ -20,7 +20,7 @@ class LiquidGradientTest {
 
     @Test
     void propagatesThroughAllSolverStepsToTheIntervals() {
-        LiquidTimeConstant layer = new LiquidTimeConstant(2, 3, false);
+        LTC layer = new LTC(2, 3, false);
         layer.build(List.of(Shape.of(2, 1), Shape.of(2)));
         layer.param("weights_in").fill(0.7f);
         layer.param("weights_tau").fill(0.3f);
