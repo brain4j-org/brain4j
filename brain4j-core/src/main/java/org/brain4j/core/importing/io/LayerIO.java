@@ -53,6 +53,9 @@ import org.brain4j.core.codec.weightinit.UniformHeInitCodec;
 import org.brain4j.core.codec.weightinit.UniformXavierInitCodec;
 import org.brain4j.core.importing.Registry;
 import org.brain4j.core.layer.Layer;
+import org.brain4j.core.layer.impl.Mamba1;
+import org.brain4j.core.layer.impl.Mamba2;
+import org.brain4j.core.layer.impl.Mamba3;
 import org.brain4j.math.activation.Activation;
 import org.brain4j.math.clipper.GradientClipper;
 import org.brain4j.math.commons.Commons;
@@ -79,8 +82,9 @@ public class LayerIO {
             new DropoutCodec(), new MaxPoolCodec(), new RMSNormCodec(), new SqueezeCodec(), new SliceCodec(), new SelectCodec(),
             new ConcatCodec(), new ClassTokenCodec(), new EmbeddingCodec(), new PosEncodeCodec(), new MultiHeadAttentionCodec(),
             new MaskedMultiHeadAttentionCodec(), new TransformerEncoderCodec(), new TransformerDecoderCodec(),
-            new ScaleCodec(), new ActivationCodec(), new OnnxOperationCodec(), new MambaCodec()
+            new ScaleCodec(), new ActivationCodec(), new OnnxOperationCodec()
         );
+        LAYER_CODECS.putSubtypes(new MambaCodec(), Mamba1.class, Mamba2.class, Mamba3.class);
 
         ACTIVATION_CODECS.put(
             new ELUCodec(), new LeakyReLUCodec(), new SoftmaxCodec(), new GELUCodec(), new LinearCodec(),

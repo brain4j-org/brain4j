@@ -4,13 +4,18 @@ import java.io.File;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.brain4j.core.codec.layer.MambaCodec;
 import org.brain4j.core.importing.format.impl.BrainFormat;
+import org.brain4j.core.importing.io.LayerIO;
 import org.brain4j.core.layer.impl.Dense;
+import org.brain4j.core.layer.impl.Mamba1;
+import org.brain4j.core.layer.impl.Mamba2;
+import org.brain4j.core.layer.impl.Mamba3;
 import org.brain4j.core.layer.impl.MambaLayer;
 import org.brain4j.core.layer.impl.transformer.Embedding;
 import org.brain4j.core.model.ModelLayout;
@@ -155,6 +160,7 @@ class MambaLayerTest {
             Tensor x = fill(Tensors.zeros(2, 5, 4), 0, 0);
             Tensor expected = model.predict(x);
             for (var other : List.of(layer.copy(), (MambaLayer) loaded.layers().getFirst())) {
+                assertEquals(layer.getClass(), other.getClass());
                 assertEquals(layer.config(), other.config());
                 assertTrue(other.frozen());
                 assertArrayEquals(expected.data(), other.forward(new StatesCache(), x).data(), 1e-6f);
@@ -219,13 +225,57 @@ class MambaLayerTest {
             ModelLayout.of(Shape.of(3, 64), layer).compile(42);
             for (String key : List.of("in_proj", "out_proj", "x_proj")) {
                 Tensor w = layer.param(key);
-                if (w == null) continue;
+                if (key.equals("x_proj") && !(layer instanceof Mamba1)) {
+                    assertNull(w);
+                    continue;
+                }
+                assertNotNull(w, key);
                 double bound = 1 / Math.sqrt(w.shapeAt(0));
+                boolean nonzero = false;
                 for (float value : w.copy().data()) {
                     assertTrue(Math.abs(value) <= bound, key);
+                    nonzero |= value != 0;
                 }
+                assertTrue(nonzero, key);
             }
         }
+    }
+
+    @Test
+    void configConstructorMatchesTypedMixers() {
+        Tensor x = Tensors.zeros(2, 5, 8).fill(new Random(7)::nextGaussian);
+        for (var mixer : mixers()) {
+            var legacy = new MambaLayer(mixer.config());
+            var expected = ModelLayout.of(Shape.of(5, 8), mixer).compile(42).predict(x);
+            var actual = ModelLayout.of(Shape.of(5, 8), legacy).compile(42).predict(x);
+            assertArrayEquals(expected.data(), actual.data());
+            assertEquals("mamba", LayerIO.type(legacy));
+            assertArrayEquals(expected.data(), legacy.copy().forward(new StatesCache(), x).data());
+        }
+    }
+
+    @Test
+    void missingRequiredProjectionNamesTheParameter() {
+        var layer = mamba1(4);
+        var shapes = List.of(Shape.of(3, 8));
+        layer.build(shapes);
+        layer.parameters().remove("x_proj");
+        var error = assertThrows(IllegalStateException.class, () -> layer.initWeights(shapes, new Random(42)));
+        assertTrue(error.getMessage().contains("x_proj"));
+    }
+
+    @Test
+    void concreteMixersShareTheCheckpointFormat() {
+        assertInstanceOf(Mamba1.class, mamba1(4));
+        assertInstanceOf(Mamba2.class, mamba2(4, 2));
+        assertInstanceOf(Mamba3.class, mamba3(4, 2, 1));
+        for (var mixer : mixers()) {
+            assertEquals("mamba", LayerIO.type(mixer));
+            assertEquals(mixer.getClass(), MambaLayer.of(mixer.config()).getClass());
+        }
+        assertThrows(IllegalArgumentException.class, () -> new Mamba1(mamba2(4, 2).config()));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba2(mamba3(4, 2, 1).config()));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba3(mamba1(4).config()));
     }
 
     @Test
@@ -269,7 +319,7 @@ class MambaLayerTest {
 
     @Test
     void rejectsIncompatibleShapes() {
-        assertThrows(NullPointerException.class, () -> new MambaLayer(null));
+        assertThrows(NullPointerException.class, () -> MambaLayer.of(null));
         assertThrows(IllegalArgumentException.class, () -> mamba1(4).inferOutputShapes(List.of(Shape.of(0, 8))));
         assertThrows(IllegalArgumentException.class, () -> mamba3(8, 2, Integer.MAX_VALUE).build(List.of(Shape.of(3, 8))));
         assertThrows(IllegalArgumentException.class, () -> mamba1(Integer.MAX_VALUE).build(List.of(Shape.of(3, 8))));

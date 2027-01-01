@@ -6,6 +6,9 @@ import java.util.Locale;
 import java.util.Random;
 
 import org.brain4j.core.layer.impl.Dense;
+import org.brain4j.core.layer.impl.Mamba1;
+import org.brain4j.core.layer.impl.Mamba2;
+import org.brain4j.core.layer.impl.Mamba3;
 import org.brain4j.core.layer.impl.MambaLayer;
 import org.brain4j.core.layer.impl.transformer.Embedding;
 import org.brain4j.core.model.ModelLayout;
@@ -52,13 +55,13 @@ public final class MambaExample {
             }
         }
         var mixers = switch (model == null ? "all" : model) {
-            case "1" -> List.of(MambaLayer.mamba1(8));
-            case "2" -> List.of(MambaLayer.mamba2(8, 8));
-            case "3-siso" -> List.of(MambaLayer.mamba3(8, 8, 1));
-            case "3-mimo" -> List.of(MambaLayer.mamba3(8, 8, 2));
-            case "3" -> List.of(MambaLayer.mamba3(8, 8, 1), MambaLayer.mamba3(8, 8, 2));
-            case "all" -> List.of(MambaLayer.mamba1(8), MambaLayer.mamba2(8, 8),
-                MambaLayer.mamba3(8, 8, 1), MambaLayer.mamba3(8, 8, 2));
+            case "1" -> List.of(new Mamba1(8));
+            case "2" -> List.of(new Mamba2(8, 8));
+            case "3-siso" -> List.of(new Mamba3(8, 8, 1));
+            case "3-mimo" -> List.of(new Mamba3(8, 8, 2));
+            case "3" -> List.of(new Mamba3(8, 8, 1), new Mamba3(8, 8, 2));
+            case "all" -> List.of(new Mamba1(8), new Mamba2(8, 8),
+                new Mamba3(8, 8, 1), new Mamba3(8, 8, 2));
             default -> throw new IllegalArgumentException("Unknown model " + model + "\n" + USAGE);
         };
         try (var target = ExampleDevice.open(gpu ? new String[] {"--gpu"} : new String[0])) {

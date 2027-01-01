@@ -1,18 +1,21 @@
-package org.brain4j.core.layer.impl;
+package org.brain4j.math.operations.mamba;
 
 import java.util.Arrays;
 import java.util.stream.IntStream;
 
+import org.silicon.api.device.ComputeBuffer;
+import org.silicon.api.kernel.ComputeSize;
+
 import org.brain4j.math.Tensors;
-import org.brain4j.math.operations.mamba.GpuMamba;
+import org.brain4j.math.gpu.device.Device;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.Operation;
 import org.brain4j.math.tensor.impl.GpuTensor;
 
 /** One operation for the sequence so the autograd graph has constant depth in the context length. */
-record MambaScan(MambaLayer.Config config, MambaLayer.State state) implements Operation {
+public record MambaScan(int version, MambaState state) implements Operation {
 
-    Tensor apply(Tensor x, Tensor bc, Tensor dt, Tensor a, Tensor lambda) {
+    public Tensor apply(Tensor x, Tensor bc, Tensor dt, Tensor a, Tensor lambda) {
         Tensor[] args = lambda == null ? new Tensor[] {bc, dt, a} : new Tensor[] {bc, dt, a, lambda};
         if (state == null && (x.usesGrad() || Arrays.stream(args).anyMatch(Tensor::usesGrad))) {
             return x.forward(this, args);
@@ -22,13 +25,13 @@ record MambaScan(MambaLayer.Config config, MambaLayer.State state) implements Op
 
     @Override
     public int requiredInputs() {
-        return config.version() == 3 ? 5 : 4;
+        return version == 3 ? 5 : 4;
     }
 
     @Override
     public Tensor compute(Tensor... inputs) {
         if (inputs[0] instanceof GpuTensor) {
-            return GpuMamba.scan(config.version(), inputs, state == null ? null : state.gpu(), null)[0];
+            return scanGpu(inputs, null)[0];
         }
         Tensor y = Tensors.zerosLike(inputs[0]);
         scan(inputs, y.data(), null);
@@ -37,7 +40,7 @@ record MambaScan(MambaLayer.Config config, MambaLayer.State state) implements Op
 
     @Override
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
-        if (inputs[0] instanceof GpuTensor) return GpuMamba.scan(config.version(), inputs, null, gradOutput);
+        if (inputs[0] instanceof GpuTensor) return scanGpu(inputs, gradOutput);
         Tensor[] grads = Arrays.stream(inputs).map(Tensors::zerosLike).toArray(Tensor[]::new);
         scan(inputs, gradOutput.data(), grads);
         return grads;
@@ -55,24 +58,27 @@ record MambaScan(MambaLayer.Config config, MambaLayer.State state) implements Op
     private void scan(Tensor[] inputs, float[] y, Tensor[] grads) {
         int time = inputs[0].shapeAt(1);
         int heads = inputs[0].shapeAt(3);
-        int lanes = inputs[0].shapeAt(0) * heads * config.headDim();
+        int p = inputs[0].shapeAt(4);
+        int rank = inputs[0].shapeAt(2);
+        int n = stateSize(inputs[1]);
+        int lanes = inputs[0].shapeAt(0) * heads * p;
         Values u = new Values(inputs);
         float[] alpha = null;
-        if (config.version() != 1) {
+        if (version != 1) {
             alpha = new float[u.dt.length];
             for (int i = 0; i < alpha.length; i++) {
                 alpha[i] = (float) Math.exp(u.dt[i] * u.a[u.lambda == null ? i % heads : i]);
             }
         }
-        var scan = new Sequence(time, heads, config.headDim(), config.stateSize(), config.mimoRank(), u, alpha);
+        var scan = new Sequence(time, heads, p, n, rank, u, alpha);
         if (grads != null) {
             scan.backward(lanes, y, new Values(grads));
             return;
         }
 
-        int size = Math.multiplyExact(lanes, config.stateSize());
-        float[] ssm = state == null ? new float[size] : state.ssm();
-        float[] last = u.lambda == null ? null : state == null ? new float[size] : state.previous();
+        int size = Math.multiplyExact(lanes, n);
+        float[] ssm = state == null ? new float[size] : state.ssm;
+        float[] last = u.lambda == null ? null : state == null ? new float[size] : state.previous;
         // Different channels write disjoint state and output. Keep short requests on the calling thread.
         if ((long) size * time >= 262144 && lanes >= 8) {
             IntStream.range(0, lanes).parallel().forEach(lane -> scan.forward(lane, ssm, last, y));
@@ -209,83 +215,50 @@ record MambaScan(MambaLayer.Config config, MambaLayer.State state) implements Op
         }
     }
 
-    static Tensor rotate(Tensor bc, Tensor increments, MambaLayer.State state) {
-        Rotary rotary = new Rotary(state);
-        return state == null && (bc.usesGrad() || increments.usesGrad())
-            ? bc.forward(rotary, increments) : rotary.compute(bc, increments);
+    private int stateSize(Tensor bc) {
+        return version == 3 ? bc.shapeAt(5) : bc.shapeAt(2) / 2;
     }
 
-    // B and C share the same accumulated phase. SISO pairs adjacent coordinates and MIMO
-    // pairs the two halves, matching the two upstream kernel layouts.
-    private record Rotary(MambaLayer.State state) implements Operation {
+    private static ComputeBuffer data(Tensor tensor) {
+        return ((GpuTensor) tensor).dataBuffer();
+    }
 
-        @Override
-        public Tensor compute(Tensor... inputs) {
-            if (inputs[0] instanceof GpuTensor) {
-                return GpuMamba.rotate(inputs, state == null ? null : state.gpu(), null, null)[0];
-            }
-            Tensor result = inputs[0].copy();
-            rotatePairs(result, inputs[1], null, null);
-            return result;
-        }
+    private Tensor[] scanGpu(Tensor[] inputs, Tensor dy) {
+        GpuTensor x = (GpuTensor) inputs[0];
+        Device device = x.device();
+        int batch = x.shapeAt(0), time = x.shapeAt(1), rank = x.shapeAt(2);
+        int heads = x.shapeAt(3), p = x.shapeAt(4), inner = heads * p;
+        int n = stateSize(inputs[1]);
+        int lanes = Math.multiplyExact(batch, inner);
+        boolean backward = dy != null;
+        int rows = backward ? Math.addExact(Math.multiplyExact(2, time), 1) : version == 3 ? 2 : 1;
+        int size = Math.multiplyExact(Math.multiplyExact(lanes, n), rows);
+        ComputeBuffer memory = state != null ? state.memory : data(GpuTensor.empty(device, size));
+        GpuTensor result = GpuTensor.empty(device, x.shape().dims());
+        GpuTensor dt = backward ? GpuTensor.empty(device, batch, time, heads, p) : result;
+        GpuTensor da = !backward ? result : version == 1
+            ? GpuTensor.empty(device, batch, inner, n) : GpuTensor.empty(device, batch, time, heads, p);
+        GpuTensor dm = backward && version == 3 ? GpuTensor.empty(device, batch, time, heads, p) : result;
 
-        @Override
-        public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
-            if (inputs[0] instanceof GpuTensor) return GpuMamba.rotate(inputs, null, gradOutput, output);
-            Tensor grad = gradOutput.copy();
-            Tensor dPhase = Tensors.zerosLike(inputs[1]);
-            rotatePairs(grad, inputs[1], output.data(), dPhase.data());
-            return new Tensor[] {grad, dPhase};
-        }
+        GpuTensor.lazyKernel(device, "mamba", "mamba_scan")
+            .buffer(data(x)).buffer(data(inputs[1])).buffer(data(inputs[2])).buffer(data(inputs[3]))
+            .buffer(data(version == 3 ? inputs[4] : inputs[2])).buffer(data(backward ? dy : x))
+            .buffer(memory).buffer(data(result)).buffer(data(dt)).buffer(data(da)).buffer(data(dm))
+            .intVal(version).intVal(time).intVal(heads).intVal(p).intVal(n).intVal(rank)
+            .intVal(state == null ? -1 : state.prefix).intVal(backward ? 1 : 0)
+            .launch(device.queue(), new ComputeSize(Math.multiplyExact(lanes, 32), 1, 1), new ComputeSize(32, 1, 1));
+        if (!backward) return new Tensor[] {result};
 
-        private void rotatePairs(Tensor values, Tensor increments, float[] output, float[] dPhase) {
-            double[] phase = state == null ? null : state.phase();
-            int batch = values.shapeAt(0);
-            int time = values.shapeAt(1);
-            int rank = values.shapeAt(3);
-            int heads = values.shapeAt(4);
-            int n = values.shapeAt(5);
-            int pairs = n / 4;
-            float[] x = values.data();
-            float[] delta = increments.data();
-            for (int b = 0; b < batch; b++) {
-                for (int h = 0; h < heads; h++) {
-                    for (int j = 0; j < pairs; j++) {
-                        int pos = (b * heads + h) * pairs + j;
-                        // A float prefix loses small increments at long offsets. Keep the running angle in double.
-                        double angle = phase == null ? 0 : phase[pos];
-                        for (int t = 0; t < time; t++) {
-                            int row = b * time + t;
-                            int i = (row * heads + h) * pairs + j;
-                            angle += delta[i];
-                            float cos = (float) Math.cos(angle);
-                            float sin = (float) Math.sin(angle);
-                            for (int r = 0; r < 2 * rank; r++) {
-                                int base = ((row * 2 * rank + r) * heads + h) * n;
-                                int u = base + (rank == 1 ? 2 * j : j);
-                                int v = u + (rank == 1 ? 1 : n / 2);
-                                if (dPhase != null) {
-                                    dPhase[i] += x[v] * output[u] - x[u] * output[v];
-                                }
-                                float s = dPhase == null ? sin : -sin;
-                                float left = x[u];
-                                x[u] = cos * left - s * x[v];
-                                x[v] = s * left + cos * x[v];
-                            }
-                        }
-                        if (phase != null) {
-                            phase[pos] = angle;
-                        }
-                        // The adjoint of a prefix sum is a suffix sum.
-                        if (dPhase != null) {
-                            for (int t = time - 2; t >= 0; t--) {
-                                int i = ((b * time + t) * heads + h) * pairs + j;
-                                dPhase[i] += dPhase[i + heads * pairs];
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // Reduce the gradients of shared parameters after the scan, without floating-point atomics.
+        GpuTensor dbc = GpuTensor.empty(device, inputs[1].shape().dims());
+        GpuTensor.lazyKernel(device, "mamba", "mamba_bc")
+            .buffer(data(x)).buffer(data(dy)).buffer(memory).buffer(data(dbc))
+            .intVal(dbc.size() / 2).intVal(time).intVal(inner).intVal(version == 3 ? p : inner).intVal(n).intVal(rank)
+            .launch(device.queue(), new ComputeSize(dbc.size() / 2, 1, 1), new ComputeSize(256, 1, 1));
+        Tensor dTime = dt.sum(3, false);
+        Tensor dA = version == 1 ? da.sum(0, false) : da.sum(3, false);
+        if (version == 2) dA = dA.reshape(batch * time, heads).sum(0, false);
+        return version == 3 ? new Tensor[] {result, dbc, dTime, dA, dm.sum(3, false)}
+            : new Tensor[] {result, dbc, dTime, dA};
     }
 }

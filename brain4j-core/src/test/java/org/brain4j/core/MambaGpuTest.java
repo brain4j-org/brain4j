@@ -11,6 +11,7 @@ import org.brain4j.core.model.ModelLayout;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.gpu.device.Device;
+import org.brain4j.math.gpu.kernel.KernelFactory;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.impl.GpuTensor;
@@ -27,7 +28,9 @@ class MambaGpuTest {
         var device = new Device(0);
         try {
             Brain4J.initKernels(device);
+            assertThrows(IllegalStateException.class, () -> KernelFactory.create(device, "mamba_rotary"));
             compare(device);
+            assertNotNull(KernelFactory.create(device, "mamba_rotary"));
         } finally {
             device.closeResources();
             device.free();
@@ -37,7 +40,7 @@ class MambaGpuTest {
     static void compare(Device device) {
         for (var cpu : List.of(MambaLayer.mamba1(35), MambaLayer.mamba2(34, 4),
                 MambaLayer.mamba3(36, 4, 1), MambaLayer.mamba3(36, 4, 3),
-                new MambaLayer(new MambaLayer.Config(2, 6, 1, 4, 1, 1)))) {
+                MambaLayer.of(new MambaLayer.Config(2, 6, 1, 4, 1, 1)))) {
             int time = cpu.config().convWidth() == 1 ? 1 : 9;
             var rng = new Random(71);
             ModelLayout.of(Shape.of(time, 8), cpu).compile(42);

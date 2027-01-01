@@ -46,6 +46,11 @@ public class GpuTensor extends BaseTensor {
     private final boolean persistent;
     private final int size;
 
+    /** Allocate a pooled output whose contents will be fully overwritten by a kernel. */
+    public static GpuTensor empty(Device device, int... shape) {
+        return new GpuTensor(device, shape, Tensors.computeStrides(shape));
+    }
+
     /**
      * Create a GPU tensor with computed strides.
      *
@@ -244,15 +249,38 @@ public class GpuTensor extends BaseTensor {
         return size;
     }
 
+    private static String shaderRoot(Device device) {
+        return device.context().backendType() == BackendType.METAL ? "shaders/metal/" : "shaders/";
+    }
+
+    /** Load an optional kernel on first use so unrelated models can start without it. */
+    public static KernelFactory lazyKernel(Device device, String group, String name) {
+        if (GpuContext.getModule(device, name) == null) {
+            synchronized (device) {
+                if (GpuContext.getModule(device, name) == null) {
+                    String path = shaderRoot(device) + group + "/" + name + ".slang";
+                    try {
+                        var module = new SlangCompiler(device.context()).compileFromResource(path);
+                        GpuContext.register(device, name, module);
+                        GpuContext.storeModule(device, name, module);
+                    } catch (SiliconException e) {
+                        throw new IllegalStateException("Failed to compile " + path, e);
+                    }
+                }
+            }
+        }
+        return KernelFactory.create(device, name);
+    }
+
     /**
-     * Compile and register all GPU kernels.
+     * Compile and register the standard GPU kernels.
      *
      * @param device target device
      */
     public static void initKernels(Device device) {
         try {
             SlangCompiler compiler = new SlangCompiler(device.context());
-            String shaderRoot = device.context().backendType() == BackendType.METAL ? "shaders/metal/" : "shaders/";
+            String shaderRoot = shaderRoot(device);
 
             for (String name : new String[] {"cached_attention", "gemv", "affine_layer_norm"}) {
                 ComputeModule module = compiler.compileFromResource(shaderRoot + "inference/" + name + ".slang");

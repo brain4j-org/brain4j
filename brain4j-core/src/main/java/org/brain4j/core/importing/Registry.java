@@ -29,6 +29,15 @@ public class Registry<T> {
         }
     }
 
+    /** Register one serialized type for several concrete implementations. */
+    @SafeVarargs
+    public final <S extends T> void putSubtypes(Codec<S> codec, Class<? extends S>... subtypes) {
+        put(codec);
+        for (Class<? extends S> subtype : subtypes) {
+            byClass.put(subtype, codec);
+        }
+    }
+
     /**
      * Find the codec for the given class.
      *

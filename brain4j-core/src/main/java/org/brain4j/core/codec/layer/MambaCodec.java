@@ -31,7 +31,7 @@ public class MambaCodec implements JsonCodec<MambaLayer> {
 
     @Override
     public MambaLayer parse(JsonNode in) {
-        return new MambaLayer(new MambaLayer.Config(integer(in, "version"), integer(in, "state_size"),
+        return MambaLayer.of(new MambaLayer.Config(integer(in, "version"), integer(in, "state_size"),
             integer(in, "expand"), integer(in, "head_dim"), integer(in, "conv_width"), integer(in, "mimo_rank")));
     }
 
