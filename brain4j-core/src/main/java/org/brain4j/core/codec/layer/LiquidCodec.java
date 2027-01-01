@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.Liquid;
+import org.brain4j.core.layer.impl.LiquidTimeConstant;
 
 /**
- * Codec for {@link Liquid}.
+ * Codec for {@link LiquidTimeConstant}.
  */
-public class LiquidCodec implements JsonCodec<Liquid> {
+public class LiquidCodec implements JsonCodec<LiquidTimeConstant> {
 
     /**
      * {@inheritDoc}
@@ -23,16 +23,16 @@ public class LiquidCodec implements JsonCodec<Liquid> {
      * {@inheritDoc}
      */
     @Override
-    public Class<Liquid> targetClass() {
-        return Liquid.class;
+    public Class<LiquidTimeConstant> targetClass() {
+        return LiquidTimeConstant.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(Liquid layer, ObjectNode out) {
-        Liquid.Config config = layer.config();
+    public void write(LiquidTimeConstant layer, ObjectNode out) {
+        LiquidTimeConstant.Config config = layer.config();
         out.put("dimension", config.hiddenDimension());
         out.put("solver_steps", config.solverSteps());
         out.put("tau_min", config.tauMin());
@@ -43,8 +43,8 @@ public class LiquidCodec implements JsonCodec<Liquid> {
      * {@inheritDoc}
      */
     @Override
-    public Liquid parse(JsonNode in) {
-        return new Liquid(
+    public LiquidTimeConstant parse(JsonNode in) {
+        return new LiquidTimeConstant(
             in.get("dimension").asInt(),
             in.get("solver_steps").asInt(),
             in.get("tau_min").asDouble(),
