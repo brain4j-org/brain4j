@@ -4,37 +4,71 @@ import org.silicon.api.kernel.ComputeSize;
 
 import org.brain4j.math.Tensors;
 import org.brain4j.math.gpu.device.Device;
+import org.brain4j.math.gpu.kernel.KernelFactory;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.Operation;
 import org.brain4j.math.tensor.impl.GpuTensor;
 
-/** Causal depthwise convolution. The last tap sees the current token. */
+/**
+ * Applies a causal depthwise convolution along the time axis.
+ *
+ * @param state mutable convolution history for decoding, or {@code null} for a full sequence with zero padding
+ */
 public record MambaDepthwise(MambaState state) implements Operation {
 
+    /**
+     * Convolves each channel independently and adds its bias.
+     * Records gradients for a full sequence when an operand tracks them.
+     *
+     * @param x input of shape {@code [batch, time, channels]}
+     * @param weight taps of shape {@code [width, channels]}, with the current token at the last tap
+     * @param bias per-channel bias of shape {@code [channels]}
+     * @return the convolved sequence with the same shape as the input
+     */
     public Tensor apply(Tensor x, Tensor weight, Tensor bias) {
         return state == null && (x.usesGrad() || weight.usesGrad() || bias.usesGrad())
             ? x.forward(this, weight, bias) : compute(x, weight, bias);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public int requiredInputs() {
         return 3;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>Inputs are ordered as in {@link #apply(Tensor, Tensor, Tensor)}.
+     */
     @Override
     public Tensor compute(Tensor... inputs) {
         if (inputs[0] instanceof GpuTensor) {
             return convolveGpu(inputs, null)[0];
         }
+
         Tensor out = Tensors.zerosLike(inputs[0]);
         apply(inputs, out.data(), null);
         return out;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>Gradients are returned in input, weights and bias order.
+     */
     @Override
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
-        if (inputs[0] instanceof GpuTensor) return convolveGpu(inputs, gradOutput);
-        Tensor[] grads = {Tensors.zerosLike(inputs[0]), Tensors.zerosLike(inputs[1]), Tensors.zerosLike(inputs[2])};
+        if (inputs[0] instanceof GpuTensor) {
+            return convolveGpu(inputs, gradOutput);
+        }
+
+        Tensor[] grads = {
+            Tensors.zerosLike(inputs[0]),
+            Tensors.zerosLike(inputs[1]),
+            Tensors.zerosLike(inputs[2])
+        };
+
         apply(inputs, gradOutput.data(), grads);
         return grads;
     }
@@ -49,9 +83,11 @@ public record MambaDepthwise(MambaState state) implements Operation {
         int time = inputs[0].shapeAt(1);
         int dim = bias.length;
         int past = (width - 1) * dim;
+
         for (int b = 0; b < inputs[0].shapeAt(0); b++) {
             for (int t = 0; t < time; t++) {
                 int dst = (b * time + t) * dim;
+
                 for (int k = history == null ? Math.max(0, width - 1 - t) : 0; k < width; k++) {
                     int offset = (t + k - width + 1) * dim;
                     int src = offset < 0 ? (b + 1) * past + offset : b * time * dim + offset;
@@ -84,21 +120,38 @@ public record MambaDepthwise(MambaState state) implements Operation {
 
     private Tensor[] convolveGpu(Tensor[] inputs, Tensor dy) {
         GpuTensor x = (GpuTensor) inputs[0];
-        GpuTensor weights = (GpuTensor) inputs[1], bias = (GpuTensor) inputs[2];
+        GpuTensor weights = (GpuTensor) inputs[1];
+        GpuTensor bias = (GpuTensor) inputs[2];
         Device device = x.device();
-        int batch = x.shapeAt(0), time = x.shapeAt(1), dim = x.shapeAt(2), width = weights.shapeAt(0);
+
+        int batch = x.shapeAt(0);
+        int time = x.shapeAt(1);
+        int dim = x.shapeAt(2);
+        int width = weights.shapeAt(0);
+
         GpuTensor result = GpuTensor.empty(device, batch, time, dim);
         GpuTensor dw = dy == null ? result : GpuTensor.empty(device, width, dim);
         GpuTensor db = dy == null ? result : GpuTensor.empty(device, dim);
-        int count = state != null ? batch * dim : dy == null ? x.size() : Math.max(x.size(), dw.size());
+        int count = state != null
+            ? batch * dim
+            : dy == null
+            ? x.size()
+            : Math.max(x.size(), dw.size());
 
-        GpuTensor.lazyKernel(device, "mamba", "mamba_conv")
-            .buffer(x.dataBuffer()).buffer(weights.dataBuffer()).buffer(bias.dataBuffer())
+        KernelFactory.create(device, "mamba_conv")
+            .buffer(x.dataBuffer()).buffer(weights.dataBuffer())
+            .buffer(bias.dataBuffer())
             .buffer(dy == null ? x.dataBuffer() : ((GpuTensor) dy).dataBuffer())
-            .buffer(result.dataBuffer()).buffer(state == null ? result.dataBuffer() : state.memory)
-            .buffer(dw.dataBuffer()).buffer(db.dataBuffer())
-            .intVal(batch).intVal(time).intVal(dim).intVal(width).intVal(dy != null ? 2 : state != null ? 1 : 0)
+            .buffer(result.dataBuffer())
+            .buffer(state == null ? result.dataBuffer() : state.memory)
+            .buffer(dw.dataBuffer())
+            .buffer(db.dataBuffer())
+            .intVal(batch).intVal(time)
+            .intVal(dim)
+            .intVal(width)
+            .intVal(dy != null ? 2 : state != null ? 1 : 0)
             .launch(device.queue(), new ComputeSize(count, 1, 1), new ComputeSize(256, 1, 1));
+
         return dy == null ? new Tensor[] {result} : new Tensor[] {result, dw, db};
     }
 }

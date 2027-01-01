@@ -6,7 +6,10 @@ import java.util.Random;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
-import org.brain4j.core.layer.impl.MambaLayer;
+import org.brain4j.core.layer.impl.mamba.Mamba1;
+import org.brain4j.core.layer.impl.mamba.Mamba2;
+import org.brain4j.core.layer.impl.mamba.Mamba3;
+import org.brain4j.core.layer.impl.mamba.MambaLayer;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.data.StatesCache;
@@ -28,9 +31,10 @@ class MambaGpuTest {
         var device = new Device(0);
         try {
             Brain4J.initKernels(device);
-            assertThrows(IllegalStateException.class, () -> KernelFactory.create(device, "mamba_rotary"));
             compare(device);
-            assertNotNull(KernelFactory.create(device, "mamba_rotary"));
+            for (String kernel : List.of("mamba_conv", "mamba_rotary", "mamba_scan", "mamba_bc")) {
+                assertNotNull(KernelFactory.create(device, kernel));
+            }
         } finally {
             device.closeResources();
             device.free();
@@ -38,9 +42,9 @@ class MambaGpuTest {
     }
 
     static void compare(Device device) {
-        for (var cpu : List.of(MambaLayer.mamba1(35), MambaLayer.mamba2(34, 4),
-                MambaLayer.mamba3(36, 4, 1), MambaLayer.mamba3(36, 4, 3),
-                MambaLayer.of(new MambaLayer.Config(2, 6, 1, 4, 1, 1)))) {
+        for (var cpu : List.of(new Mamba1(35), new Mamba2(34, 4),
+                new Mamba3(36, 4, 1), new Mamba3(36, 4, 3),
+                new Mamba2(new MambaLayer.Config(2, 6, 1, 4, 1, 1)))) {
             int time = cpu.config().convWidth() == 1 ? 1 : 9;
             var rng = new Random(71);
             ModelLayout.of(Shape.of(time, 8), cpu).compile(42);
@@ -90,7 +94,7 @@ class MambaGpuTest {
             }
         }
         // Past the transient, a constant drive depends only on the difference between successive phases.
-        var layer = MambaLayer.mamba3(8, 4, 2);
+        var layer = new Mamba3(8, 4, 2);
         ModelLayout.of(Shape.of(32768, 2), layer).compile(17);
         layer.param("dt_bias").fill(1.2f);
         layer.param("in_proj").fill(0.47f);

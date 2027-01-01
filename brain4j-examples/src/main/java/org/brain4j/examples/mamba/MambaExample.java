@@ -6,10 +6,10 @@ import java.util.Locale;
 import java.util.Random;
 
 import org.brain4j.core.layer.impl.Dense;
-import org.brain4j.core.layer.impl.Mamba1;
-import org.brain4j.core.layer.impl.Mamba2;
-import org.brain4j.core.layer.impl.Mamba3;
-import org.brain4j.core.layer.impl.MambaLayer;
+import org.brain4j.core.layer.impl.mamba.Mamba1;
+import org.brain4j.core.layer.impl.mamba.Mamba2;
+import org.brain4j.core.layer.impl.mamba.Mamba3;
+import org.brain4j.core.layer.impl.mamba.MambaLayer;
 import org.brain4j.core.layer.impl.transformer.Embedding;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Sequential;
@@ -29,7 +29,10 @@ import org.brain4j.math.tensor.Tensor;
 import static org.brain4j.math.commons.Range.all;
 import static org.brain4j.math.commons.Range.point;
 
-/** Train each mixer to recall the previous symbol. No dataset, pretrained weights or GPU required. */
+/**
+ * Trains Mamba mixers to recall the previous symbol in synthetic sequences.
+ * Compares full-sequence predictions with predictions made using a decoding cache.
+ */
 public final class MambaExample {
     static final int SYMBOLS = 4, LENGTH = 16, WIDTH = 16, BATCH = 8;
     static final int STEPS = 128;
@@ -37,8 +40,16 @@ public final class MambaExample {
     private static final String USAGE = """
         Usage: MambaExample [--gpu] [--model=1|2|3|3-siso|3-mimo|all]
         Runs all mixers on CPU by default. Model 3 runs both rank 1 (SISO) and rank 2 (MIMO).
+        GPU mode requires a CUDA device.
         Higher recall is better. Max decode error compares cached and full predictions.""";
 
+    /**
+     * Runs the recall example for the selected mixer variants.
+     *
+     * @param args optional {@code --gpu} and {@code --model=} arguments, or {@code --help}
+     * @throws IllegalArgumentException if the model or an option is invalid or an option is repeated
+     * @throws AssertionError if the trained model misses the recall target or cached predictions diverge
+     */
     public static void main(String[] args) {
         boolean gpu = false;
         String model = null;

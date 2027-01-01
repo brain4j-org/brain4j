@@ -49,13 +49,14 @@ import org.brain4j.core.codec.weightinit.LeCunInitCodec;
 import org.brain4j.core.codec.weightinit.NormalHeInitCodec;
 import org.brain4j.core.codec.weightinit.NormalInitCodec;
 import org.brain4j.core.codec.weightinit.NormalXavierInitCodec;
+import org.brain4j.core.codec.weightinit.UniformFanInInitCodec;
 import org.brain4j.core.codec.weightinit.UniformHeInitCodec;
 import org.brain4j.core.codec.weightinit.UniformXavierInitCodec;
 import org.brain4j.core.importing.Registry;
 import org.brain4j.core.layer.Layer;
-import org.brain4j.core.layer.impl.Mamba1;
-import org.brain4j.core.layer.impl.Mamba2;
-import org.brain4j.core.layer.impl.Mamba3;
+import org.brain4j.core.layer.impl.mamba.Mamba1;
+import org.brain4j.core.layer.impl.mamba.Mamba2;
+import org.brain4j.core.layer.impl.mamba.Mamba3;
 import org.brain4j.math.activation.Activation;
 import org.brain4j.math.clipper.GradientClipper;
 import org.brain4j.math.commons.Commons;
@@ -93,7 +94,7 @@ public class LayerIO {
 
         WEIGHT_INIT_CODECS.put(
             new NormalInitCodec(), new NormalHeInitCodec(), new NormalXavierInitCodec(), new UniformHeInitCodec(),
-            new UniformXavierInitCodec(), new LeCunInitCodec()
+            new UniformXavierInitCodec(), new UniformFanInInitCodec(), new LeCunInitCodec()
         );
 
         CLIPPER_CODECS.put(new NoClipperCodec(), new HardClipperCodec(), new L2ClipperCodec());

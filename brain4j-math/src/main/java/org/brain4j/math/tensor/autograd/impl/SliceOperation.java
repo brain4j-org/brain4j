@@ -41,6 +41,7 @@ public record SliceOperation(Range... ranges) implements Operation {
 
     /**
      * {@inheritDoc}
+     * <p>The input gradient is zero outside the selected slice.
      */
     @Override
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {

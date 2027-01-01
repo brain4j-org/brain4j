@@ -1,6 +1,7 @@
 package org.brain4j.core;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
@@ -12,13 +13,15 @@ import org.junit.jupiter.api.io.TempDir;
 import org.brain4j.core.codec.layer.MambaCodec;
 import org.brain4j.core.importing.format.impl.BrainFormat;
 import org.brain4j.core.importing.io.LayerIO;
+import org.brain4j.core.layer.Node;
 import org.brain4j.core.layer.impl.Dense;
-import org.brain4j.core.layer.impl.Mamba1;
-import org.brain4j.core.layer.impl.Mamba2;
-import org.brain4j.core.layer.impl.Mamba3;
-import org.brain4j.core.layer.impl.MambaLayer;
+import org.brain4j.core.layer.impl.mamba.Mamba1;
+import org.brain4j.core.layer.impl.mamba.Mamba2;
+import org.brain4j.core.layer.impl.mamba.Mamba3;
+import org.brain4j.core.layer.impl.mamba.MambaLayer;
 import org.brain4j.core.layer.impl.transformer.Embedding;
 import org.brain4j.core.model.ModelLayout;
+import org.brain4j.core.model.impl.Graph;
 import org.brain4j.core.training.Trainer;
 import org.brain4j.core.training.TrainingConfig;
 import org.brain4j.core.training.optimizer.impl.Adam;
@@ -30,10 +33,8 @@ import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.loss.impl.CrossEntropy;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
+import org.brain4j.math.weightsinit.impl.UniformXavierInit;
 
-import static org.brain4j.core.layer.impl.MambaLayer.mamba1;
-import static org.brain4j.core.layer.impl.MambaLayer.mamba2;
-import static org.brain4j.core.layer.impl.MambaLayer.mamba3;
 import static org.brain4j.math.commons.Range.all;
 import static org.brain4j.math.commons.Range.interval;
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,26 +42,26 @@ import static org.junit.jupiter.api.Assertions.*;
 class MambaLayerTest {
 
     private static List<MambaLayer> mixers() {
-        return List.of(mamba1(4), mamba2(4, 2), mamba3(4, 2, 1), mamba3(4, 2, 2));
+        return List.of(new Mamba1(4), new Mamba2(4, 2), new Mamba3(4, 2, 1), new Mamba3(4, 2, 2));
     }
 
     @Test
     void matchesPyTorchOutputsAndGradients() {
         // FP64 PyTorch, depthwise conv1d and a dense causal SSD matrix for v2/v3.
         // Three tokens exercise both endpoints of the v3 update and the gradient through the previous drive.
-        check(mamba1(4),
+        check(new Mamba1(4),
             new float[] {-0.016640343f, -0.010850704f, 0.024423672f, 0.009127248f, -0.022774759f, -0.012156044f},
             new float[] {0.004392091f, -0.007617639f, 0.005832292f, -0.011139537f, -0.005005146f, 0.010008543f},
             new float[] {2.140885e-5f, 1.853152e-5f, -1.059697e-5f, -4.664668e-6f});
-        check(mamba2(4, 2),
+        check(new Mamba2(4, 2),
             new float[] {0.859663117f, 0.564300162f, -0.74466652f, -1.2321183f, 0.623795864f, 0.536557804f},
             new float[] {-0.092283773f, -0.114993888f, -0.184082581f, -0.149382654f, -0.413862876f, -0.106378894f},
             new float[] {-0.011876114f, 0.011540806f});
-        check(mamba3(4, 2, 1),
+        check(new Mamba3(4, 2, 1),
             new float[] {-0.18978427f, -0.152795662f, -0.027108556f, -0.030337026f, -0.080903685f, -0.072681123f},
             new float[] {-0.088598726f, -0.091866317f, -0.03367512f, -0.034004131f, 0.08479903f, 0.08141708f},
             new float[] {-0.003314245f, -0.011303204f});
-        check(mamba3(4, 2, 2),
+        check(new Mamba3(4, 2, 2),
             new float[] {-0.004892119f, -0.004182839f, -0.000514767f, -0.002390848f, -0.004869199f, -0.005179861f},
             new float[] {-0.000158939f, -0.003643231f, 0.002547408f, -0.000101547f, -0.002038512f, 0.004155291f},
             new float[] {1.661055e-5f, -0.001534257f});
@@ -162,9 +163,32 @@ class MambaLayerTest {
             for (var other : List.of(layer.copy(), (MambaLayer) loaded.layers().getFirst())) {
                 assertEquals(layer.getClass(), other.getClass());
                 assertEquals(layer.config(), other.config());
+                assertEquals(layer.weightInit().getClass(), other.weightInit().getClass());
                 assertTrue(other.frozen());
                 assertArrayEquals(expected.data(), other.forward(new StatesCache(), x).data(), 1e-6f);
                 assertNotSame(layer.param("in_proj").data(), other.param("in_proj").data());
+            }
+        }
+    }
+
+    @Test
+    void sharedMixerKeepsSeparateStateAtEachGraphNode() {
+        var layer = new Mamba3(4, 2, 2);
+        Shape shape = Shape.of(5, 4);
+        ModelLayout.of(shape, layer).compile(42);
+        layer.freeze();
+
+        Node inputNode = Node.input(shape);
+        Graph graph = Graph.of(layer.apply(layer.apply(inputNode)));
+        Tensor input = fill(Tensors.zeros(1, 5, 4), 0.4, 0.1);
+        Tensor full = graph.predict(new StatesCache(), input)[0];
+
+        try (var cache = StatesCache.forDecoding(5)) {
+            for (int length : new int[] {2, 3}) {
+                var range = interval(cache.position(), cache.position() + length);
+                Tensor chunk = graph.predict(cache, input.slice(all(), range))[0];
+                assertArrayEquals(full.slice(all(), range).data(), chunk.data(), 1e-6f);
+                cache.advance(length);
             }
         }
     }
@@ -188,7 +212,7 @@ class MambaLayerTest {
 
     @Test
     void invalidBatchLeavesTheNextChunkUntouched() {
-        var model = ModelLayout.of(Shape.of(3, 4), mamba1(8), mamba2(8, 2), mamba3(8, 2, 2)).compile(7);
+        var model = ModelLayout.of(Shape.of(3, 4), new Mamba1(8), new Mamba2(8, 2), new Mamba3(8, 2, 2)).compile(7);
         Tensor x = fill(Tensors.zeros(1, 3, 4), 0.2, 0.1);
         Tensor full = model.predict(x);
         try (var cache = StatesCache.forDecoding(3)) {
@@ -205,7 +229,7 @@ class MambaLayerTest {
     void constantInputKeepsTheSameRelativeRotationAtLongOffsets() {
         int time = 32768;
         for (int rank : new int[] {1, 2}) {
-            var layer = mamba3(8, 4, rank);
+            var layer = new Mamba3(8, 4, rank);
             var model = ModelLayout.of(Shape.of(time, 2), layer).compile(17);
             layer.freeze();
             layer.param("dt_bias").fill(1.2f);
@@ -242,21 +266,46 @@ class MambaLayerTest {
     }
 
     @Test
-    void configConstructorMatchesTypedMixers() {
-        Tensor x = Tensors.zeros(2, 5, 8).fill(new Random(7)::nextGaussian);
-        for (var mixer : mixers()) {
-            var legacy = new MambaLayer(mixer.config());
-            var expected = ModelLayout.of(Shape.of(5, 8), mixer).compile(42).predict(x);
-            var actual = ModelLayout.of(Shape.of(5, 8), legacy).compile(42).predict(x);
-            assertArrayEquals(expected.data(), actual.data());
-            assertEquals("mamba", LayerIO.type(legacy));
-            assertArrayEquals(expected.data(), legacy.copy().forward(new StatesCache(), x).data());
+    void usesExplicitXavierInitializationForPackedProjections() {
+        var mixer = new Mamba1(4);
+        var initializer = new UniformXavierInit();
+        mixer.weightInit(initializer);
+        var shapes = List.of(Shape.of(3, 64));
+        mixer.build(shapes);
+        mixer.initWeights(shapes, new Random(42));
+
+        Tensor weights = mixer.param("in_proj");
+        var expectedRng = new Random(42);
+        for (int row = 0; row < weights.shapeAt(0); row++) {
+            for (int column = 0; column < weights.shapeAt(1); column++) {
+                float expected = (float) initializer.generate(expectedRng, weights.shapeAt(0), weights.shapeAt(1));
+                assertEquals(expected, weights.get(row, column));
+            }
         }
     }
 
     @Test
+    void readsMambaCheckpointWithCustomConfig() throws IOException {
+        var node = BrainFormat.MAPPER.readTree("""
+            {
+                "type": "mamba",
+                "config": {
+                    "version": 2,
+                    "state_size": 6,
+                    "expand": 1,
+                    "head_dim": 4,
+                    "conv_width": 1,
+                    "mimo_rank": 1
+                }
+            }
+            """);
+        var mixer = assertInstanceOf(Mamba2.class, LayerIO.parse(node));
+        assertEquals(new MambaLayer.Config(2, 6, 1, 4, 1, 1), mixer.config());
+    }
+
+    @Test
     void missingRequiredProjectionNamesTheParameter() {
-        var layer = mamba1(4);
+        var layer = new Mamba1(4);
         var shapes = List.of(Shape.of(3, 8));
         layer.build(shapes);
         layer.parameters().remove("x_proj");
@@ -266,24 +315,20 @@ class MambaLayerTest {
 
     @Test
     void concreteMixersShareTheCheckpointFormat() {
-        assertInstanceOf(Mamba1.class, mamba1(4));
-        assertInstanceOf(Mamba2.class, mamba2(4, 2));
-        assertInstanceOf(Mamba3.class, mamba3(4, 2, 1));
         for (var mixer : mixers()) {
             assertEquals("mamba", LayerIO.type(mixer));
-            assertEquals(mixer.getClass(), MambaLayer.of(mixer.config()).getClass());
         }
-        assertThrows(IllegalArgumentException.class, () -> new Mamba1(mamba2(4, 2).config()));
-        assertThrows(IllegalArgumentException.class, () -> new Mamba2(mamba3(4, 2, 1).config()));
-        assertThrows(IllegalArgumentException.class, () -> new Mamba3(mamba1(4).config()));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba1(new Mamba2(4, 2).config()));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba2(new Mamba3(4, 2, 1).config()));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba3(new Mamba1(4).config()));
     }
 
     @Test
     void rejectsLossyCheckpointConversions() {
         var codec = new MambaCodec();
         var valid = BrainFormat.MAPPER.createObjectNode();
-        codec.write(mamba3(8, 4, 1), valid);
-        for (var invalid : List.of(valid.deepCopy().put("version", 3.9),
+        codec.write(new Mamba3(8, 4, 1), valid);
+        for (var invalid : List.of(valid.deepCopy().put("version", 3.9), valid.deepCopy().put("version", 4),
             valid.deepCopy().put("state_size", 4294967304L), valid.deepCopy().putNull("conv_width"),
             valid.deepCopy().put("mimo_rank", "1"), valid.deepCopy().without("head_dim"))) {
             assertThrows(IllegalArgumentException.class, () -> codec.parse(invalid));
@@ -319,14 +364,14 @@ class MambaLayerTest {
 
     @Test
     void rejectsIncompatibleShapes() {
-        assertThrows(NullPointerException.class, () -> MambaLayer.of(null));
-        assertThrows(IllegalArgumentException.class, () -> mamba1(4).inferOutputShapes(List.of(Shape.of(0, 8))));
-        assertThrows(IllegalArgumentException.class, () -> mamba3(8, 2, Integer.MAX_VALUE).build(List.of(Shape.of(3, 8))));
-        assertThrows(IllegalArgumentException.class, () -> mamba1(Integer.MAX_VALUE).build(List.of(Shape.of(3, 8))));
-        assertThrows(IllegalArgumentException.class, () -> mamba1(4).inferOutputShapes(List.of(Shape.of(4))));
-        assertThrows(IllegalArgumentException.class, () -> mamba2(4, 3).inferOutputShapes(List.of(Shape.of(4, 4))));
-        assertThrows(IllegalArgumentException.class, () -> mamba3(2, 2, 1));
-        assertThrows(IllegalArgumentException.class, () -> mamba3(8, 2, 0));
-        assertThrows(IllegalArgumentException.class, () -> mamba1(4).forward(null, Tensors.ones(3, 4)));
+        assertThrows(NullPointerException.class, () -> new Mamba1(null));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba1(4).inferOutputShapes(List.of(Shape.of(0, 8))));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba3(8, 2, Integer.MAX_VALUE).build(List.of(Shape.of(3, 8))));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba1(Integer.MAX_VALUE).build(List.of(Shape.of(3, 8))));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba1(4).inferOutputShapes(List.of(Shape.of(4))));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba2(4, 3).inferOutputShapes(List.of(Shape.of(4, 4))));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba3(2, 2, 1));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba3(8, 2, 0));
+        assertThrows(IllegalArgumentException.class, () -> new Mamba1(4).forward(null, Tensors.ones(3, 4)));
     }
 }

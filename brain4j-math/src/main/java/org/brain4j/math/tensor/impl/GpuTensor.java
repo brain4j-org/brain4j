@@ -46,7 +46,13 @@ public class GpuTensor extends BaseTensor {
     private final boolean persistent;
     private final int size;
 
-    /** Allocate a pooled output whose contents will be fully overwritten by a kernel. */
+    /**
+     * Allocates a pooled tensor for a kernel that overwrites every element.
+     *
+     * @param device target device
+     * @param shape lengths of the tensor axes
+     * @return the tensor with uninitialized contents
+     */
     public static GpuTensor empty(Device device, int... shape) {
         return new GpuTensor(device, shape, Tensors.computeStrides(shape));
     }
@@ -253,29 +259,12 @@ public class GpuTensor extends BaseTensor {
         return device.context().backendType() == BackendType.METAL ? "shaders/metal/" : "shaders/";
     }
 
-    /** Load an optional kernel on first use so unrelated models can start without it. */
-    public static KernelFactory lazyKernel(Device device, String group, String name) {
-        if (GpuContext.getModule(device, name) == null) {
-            synchronized (device) {
-                if (GpuContext.getModule(device, name) == null) {
-                    String path = shaderRoot(device) + group + "/" + name + ".slang";
-                    try {
-                        var module = new SlangCompiler(device.context()).compileFromResource(path);
-                        GpuContext.register(device, name, module);
-                        GpuContext.storeModule(device, name, module);
-                    } catch (SiliconException e) {
-                        throw new IllegalStateException("Failed to compile " + path, e);
-                    }
-                }
-            }
-        }
-        return KernelFactory.create(device, name);
-    }
-
     /**
      * Compile and register the standard GPU kernels.
+     * CUDA Mamba kernels are compiled when first requested.
      *
      * @param device target device
+     * @throws RuntimeException if a kernel cannot be compiled or registered
      */
     public static void initKernels(Device device) {
         try {
@@ -377,9 +366,28 @@ public class GpuTensor extends BaseTensor {
                 GpuContext.storeModule(device, "pooling_" + k, m);
                 GpuContext.register(device, k, m);
             }
+
+            String[] mambaKernels = {"mamba_conv", "mamba_rotary", "mamba_scan", "mamba_bc"};
+            for (String kernel : mambaKernels) {
+                GpuContext.registerLazy(device, kernel, () -> compileMambaKernel(device, kernel));
+            }
         } catch (Throwable e) {
 
             throw new RuntimeException("Failed to initialize GPU kernels", e);
+        }
+    }
+
+    private static ComputeModule compileMambaKernel(Device device, String kernel) {
+        BackendType backend = device.context().backendType();
+        if (backend != BackendType.CUDA) {
+            throw new UnsupportedOperationException("Mamba GPU kernels require CUDA, got " + backend);
+        }
+
+        String path = "shaders/mamba/" + kernel + ".slang";
+        try {
+            return new SlangCompiler(device.context()).compileFromResource(path);
+        } catch (SiliconException | IllegalArgumentException failure) {
+            throw new IllegalStateException("Failed to compile Mamba kernel " + path, failure);
         }
     }
 

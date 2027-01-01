@@ -8,13 +8,33 @@ import org.silicon.api.kernel.ComputeSize;
 
 import org.brain4j.math.Tensors;
 import org.brain4j.math.gpu.device.Device;
+import org.brain4j.math.gpu.kernel.KernelFactory;
 import org.brain4j.math.tensor.Tensor;
 import org.brain4j.math.tensor.autograd.Operation;
 import org.brain4j.math.tensor.impl.GpuTensor;
 
-/** One operation for the sequence so the autograd graph has constant depth in the context length. */
+/**
+ * Evaluates the state-space recurrence for a whole sequence in one autograd operation.
+ *
+ * @param version recurrence variant, from {@code 1} through {@code 3}
+ * @param state mutable decoding state, or {@code null} to start from zero state for a full sequence
+ */
 public record MambaScan(int version, MambaState state) implements Operation {
 
+    /**
+     * Scans the projected tokens in causal order and reads the state through the C projection.
+     * Records gradients for a full sequence when an operand tracks them.
+     *
+     * @param x input of shape {@code [batch, time, rank, heads, headDim]}, with rank one for versions 1 and 2
+     * @param bc packed B then C. Shape {@code [batch, time, 2 * stateSize]} for versions 1 and 2,
+     *     or {@code [batch, time, 2, rank, heads, stateSize]} for version 3
+     * @param dt positive time steps of shape {@code [batch, time, heads]}
+     * @param a decay rates on CPU or raw decay projections on GPU. Shape {@code [heads, stateSize]}
+     *     for version 1, {@code [heads]} for version 2, or {@code [batch, time, heads]} for version 3
+     * @param lambda version 3 mixing coefficients of shape {@code [batch, time, heads]},
+     *     or {@code null} for versions 1 and 2
+     * @return the scanned sequence with the same shape as {@code x}
+     */
     public Tensor apply(Tensor x, Tensor bc, Tensor dt, Tensor a, Tensor lambda) {
         Tensor[] args = lambda == null ? new Tensor[] {bc, dt, a} : new Tensor[] {bc, dt, a, lambda};
         if (state == null && (x.usesGrad() || Arrays.stream(args).anyMatch(Tensor::usesGrad))) {
@@ -23,11 +43,19 @@ public record MambaScan(int version, MambaState state) implements Operation {
         return lambda == null ? compute(x, bc, dt, a) : compute(x, bc, dt, a, lambda);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public int requiredInputs() {
         return version == 3 ? 5 : 4;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>Uses the first four arguments of {@link #apply(Tensor, Tensor, Tensor, Tensor, Tensor)}
+     * for versions 1 and 2, and all five for version 3.
+     */
     @Override
     public Tensor compute(Tensor... inputs) {
         if (inputs[0] instanceof GpuTensor) {
@@ -38,6 +66,10 @@ public record MambaScan(int version, MambaState state) implements Operation {
         return y;
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>Gradients follow the order of the forward inputs.
+     */
     @Override
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
         if (inputs[0] instanceof GpuTensor) return scanGpu(inputs, gradOutput);
@@ -80,8 +112,11 @@ public record MambaScan(int version, MambaState state) implements Operation {
         float[] ssm = state == null ? new float[size] : state.ssm;
         float[] last = u.lambda == null ? null : state == null ? new float[size] : state.previous;
         // Different channels write disjoint state and output. Keep short requests on the calling thread.
+
         if ((long) size * time >= 262144 && lanes >= 8) {
-            IntStream.range(0, lanes).parallel().forEach(lane -> scan.forward(lane, ssm, last, y));
+            IntStream.range(0, lanes)
+                .parallel()
+                .forEach(lane -> scan.forward(lane, ssm, last, y));
         } else {
             for (int lane = 0; lane < lanes; lane++) {
                 scan.forward(lane, ssm, last, y);
@@ -100,6 +135,7 @@ public record MambaScan(int version, MambaState state) implements Operation {
             int stride = u.lambda == null ? n : heads * n;
             int column = u.lambda == null ? 0 : head * n;
             int before = y == null ? 0 : lane * n;
+
             for (int t = 0; t < time; t++) {
                 int row = start + t;
                 int i = row * heads + head;
@@ -108,6 +144,7 @@ public record MambaScan(int version, MambaState state) implements Operation {
                 int after = y == null ? before + n : before;
                 float dt = u.dt[i];
                 float x = u.x[xi];
+
                 if (u.lambda == null) {
                     for (int j = 0; j < n; j++) {
                         float decay = alpha == null ? (float) Math.exp(dt * u.a[head * n + j]) : alpha[i];
@@ -164,6 +201,7 @@ public record MambaScan(int version, MambaState state) implements Operation {
                 int channel = lane % inner;
                 int head = channel / p;
                 int start = lane / inner * time;
+
                 for (int t = time - 1; t >= 0; t--) {
                     int row = start + t;
                     int i = row * heads + head;
@@ -171,6 +209,7 @@ public record MambaScan(int version, MambaState state) implements Operation {
                     int bi = row * 2 * rank * stride + (trap ? head * n : 0);
                     float dt = u.dt[i];
                     float mix = trap ? u.lambda[i] : 1;
+
                     for (int r = 0; r < rank; r++) {
                         int ci = bi + (rank + r) * stride;
                         float go = dy[xi + r * inner];
@@ -179,6 +218,7 @@ public record MambaScan(int version, MambaState state) implements Operation {
                             g.bc[ci + j] += go * hidden[(t + 1) * n + j];
                         }
                     }
+
                     float dTime = 0, dA = 0, dMix = 0;
                     for (int j = 0; j < n; j++) {
                         int prev = t * n + j;
@@ -198,6 +238,7 @@ public record MambaScan(int version, MambaState state) implements Operation {
                         carry[j] = grad * (1 - mix) * dt * decay;
                         ds[j] = grad * decay;
                     }
+
                     for (int r = 0; r < rank; r++) {
                         int base = bi + r * stride;
                         float x = u.x[xi + r * inner], dx = 0;
@@ -207,6 +248,7 @@ public record MambaScan(int version, MambaState state) implements Operation {
                         }
                         g.x[xi + r * inner] = dx;
                     }
+
                     g.dt[i] += dTime;
                     if (alpha != null) g.a[trap ? i : head] += dA;
                     if (trap) g.lambda[i] += dMix;
@@ -226,13 +268,19 @@ public record MambaScan(int version, MambaState state) implements Operation {
     private Tensor[] scanGpu(Tensor[] inputs, Tensor dy) {
         GpuTensor x = (GpuTensor) inputs[0];
         Device device = x.device();
-        int batch = x.shapeAt(0), time = x.shapeAt(1), rank = x.shapeAt(2);
-        int heads = x.shapeAt(3), p = x.shapeAt(4), inner = heads * p;
+
+        int batch = x.shapeAt(0);
+        int time = x.shapeAt(1);
+        int rank = x.shapeAt(2);
+        int heads = x.shapeAt(3);
+        int p = x.shapeAt(4), inner = heads * p;
         int n = stateSize(inputs[1]);
         int lanes = Math.multiplyExact(batch, inner);
+
         boolean backward = dy != null;
         int rows = backward ? Math.addExact(Math.multiplyExact(2, time), 1) : version == 3 ? 2 : 1;
         int size = Math.multiplyExact(Math.multiplyExact(lanes, n), rows);
+
         ComputeBuffer memory = state != null ? state.memory : data(GpuTensor.empty(device, size));
         GpuTensor result = GpuTensor.empty(device, x.shape().dims());
         GpuTensor dt = backward ? GpuTensor.empty(device, batch, time, heads, p) : result;
@@ -240,24 +288,51 @@ public record MambaScan(int version, MambaState state) implements Operation {
             ? GpuTensor.empty(device, batch, inner, n) : GpuTensor.empty(device, batch, time, heads, p);
         GpuTensor dm = backward && version == 3 ? GpuTensor.empty(device, batch, time, heads, p) : result;
 
-        GpuTensor.lazyKernel(device, "mamba", "mamba_scan")
-            .buffer(data(x)).buffer(data(inputs[1])).buffer(data(inputs[2])).buffer(data(inputs[3]))
-            .buffer(data(version == 3 ? inputs[4] : inputs[2])).buffer(data(backward ? dy : x))
-            .buffer(memory).buffer(data(result)).buffer(data(dt)).buffer(data(da)).buffer(data(dm))
-            .intVal(version).intVal(time).intVal(heads).intVal(p).intVal(n).intVal(rank)
-            .intVal(state == null ? -1 : state.prefix).intVal(backward ? 1 : 0)
+        KernelFactory.create(device, "mamba_scan")
+            .buffer(data(x))
+            .buffer(data(inputs[1]))
+            .buffer(data(inputs[2]))
+            .buffer(data(inputs[3]))
+            .buffer(data(version == 3 ? inputs[4] : inputs[2]))
+            .buffer(data(backward ? dy : x))
+            .buffer(memory)
+            .buffer(data(result))
+            .buffer(data(dt))
+            .buffer(data(da))
+            .buffer(data(dm))
+            .intVal(version)
+            .intVal(time)
+            .intVal(heads)
+            .intVal(p)
+            .intVal(n)
+            .intVal(rank)
+            .intVal(state == null ? -1 : state.prefix)
+            .intVal(backward ? 1 : 0)
             .launch(device.queue(), new ComputeSize(Math.multiplyExact(lanes, 32), 1, 1), new ComputeSize(32, 1, 1));
         if (!backward) return new Tensor[] {result};
 
         // Reduce the gradients of shared parameters after the scan, without floating-point atomics.
         GpuTensor dbc = GpuTensor.empty(device, inputs[1].shape().dims());
-        GpuTensor.lazyKernel(device, "mamba", "mamba_bc")
-            .buffer(data(x)).buffer(data(dy)).buffer(memory).buffer(data(dbc))
-            .intVal(dbc.size() / 2).intVal(time).intVal(inner).intVal(version == 3 ? p : inner).intVal(n).intVal(rank)
+        KernelFactory.create(device, "mamba_bc")
+            .buffer(data(x))
+            .buffer(data(dy))
+            .buffer(memory)
+            .buffer(data(dbc))
+            .intVal(dbc.size() / 2)
+            .intVal(time)
+            .intVal(inner)
+            .intVal(version == 3 ? p : inner)
+            .intVal(n)
+            .intVal(rank)
             .launch(device.queue(), new ComputeSize(dbc.size() / 2, 1, 1), new ComputeSize(256, 1, 1));
+
         Tensor dTime = dt.sum(3, false);
         Tensor dA = version == 1 ? da.sum(0, false) : da.sum(3, false);
-        if (version == 2) dA = dA.reshape(batch * time, heads).sum(0, false);
+
+        if (version == 2) {
+            dA = dA.reshape(batch * time, heads).sum(0, false);
+        }
+
         return version == 3 ? new Tensor[] {result, dbc, dTime, dA, dm.sum(3, false)}
             : new Tensor[] {result, dbc, dTime, dA};
     }
