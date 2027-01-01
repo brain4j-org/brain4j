@@ -17,9 +17,12 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Applies 2D convolution with bias and activation.
  * Use it to extract spatial features from image-like inputs.
+ *
+ * <p>Accepts one input of shape {@code [batch, channels, height, width]}.
+ * The spatial dimensions must accommodate the configured kernel.
  */
 @Experimental
-public class ConvLayer extends Layer {
+public class Conv2D extends Layer {
 
     /**
      * Holds filter count, kernel size, stride, padding and activation.
@@ -32,42 +35,42 @@ public class ConvLayer extends Layer {
     /**
      * Create a layer with stride 1 and linear activation.
      */
-    public ConvLayer(int filters, int kernelWidth, int kernelHeight) {
+    public Conv2D(int filters, int kernelWidth, int kernelHeight) {
         this(filters, kernelWidth, kernelHeight, new Linear());
     }
 
     /**
      * Create a layer with the given stride and linear activation.
      */
-    public ConvLayer(int filters, int kernelWidth, int kernelHeight, int stride) {
+    public Conv2D(int filters, int kernelWidth, int kernelHeight, int stride) {
         this(filters, kernelWidth, kernelHeight, stride, new Linear());
     }
 
     /**
      * Create a layer with stride 1 and the given activation.
      */
-    public ConvLayer(int filters, int kernelWidth, int kernelHeight, Activation activation) {
+    public Conv2D(int filters, int kernelWidth, int kernelHeight, Activation activation) {
         this(filters, kernelWidth, kernelHeight, 1, activation);
     }
 
     /**
      * Create a layer with the given stride and activation.
      */
-    public ConvLayer(int filters, int kernelWidth, int kernelHeight, int stride, Activation activation) {
+    public Conv2D(int filters, int kernelWidth, int kernelHeight, int stride, Activation activation) {
         this(filters, kernelWidth, kernelHeight, stride, 0, activation);
     }
 
     /**
      * Create a layer with the given stride, padding and activation.
      */
-    public ConvLayer(int filters, int kernelWidth, int kernelHeight, int stride, int padding, Activation activation) {
+    public Conv2D(int filters, int kernelWidth, int kernelHeight, int stride, int padding, Activation activation) {
         this(new Config(filters, kernelWidth, kernelHeight, stride, padding, activation));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public ConvLayer(Config config) {
+    public Conv2D(Config config) {
         super(config.activation);
 
         if (config.stride <= 0) {
@@ -121,16 +124,9 @@ public class ConvLayer extends Layer {
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 1);
-        requireRank("input shape (without batch)", inputShapes.getFirst(), 3, 3);
-        if (inputShapes.size() != 1) {
-            throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
-        }
 
         Shape inputShape = inputShapes.getFirst();
-
-        if (inputShape.rank() != 3) {
-            throw Commons.illegalArgument("Conv requires tensors with rank 3 but %s were given!", inputShape.rank());
-        }
+        requireRank("input shape (without batch)", inputShape, 3, 3);
 
         int height = inputShape.dim(1);
         int width = inputShape.dim(2);
@@ -139,15 +135,11 @@ public class ConvLayer extends Layer {
         int numeratorW = width - config.kernelWidth;
 
         if (numeratorH < 0 || numeratorW < 0) {
-            throw Commons.illegalArgument("Kernel is too big for input!.");
+            throw Commons.illegalArgument("Kernel is too big for input");
         }
 
         int outHeight = numeratorH / config.stride + 1;
         int outWidth = numeratorW / config.stride + 1;
-
-        if (outHeight <= 0 || outWidth <= 0) {
-            throw Commons.illegalArgument("Negative output dims: outHeight=%s outWidth=%s", outHeight, outWidth);
-        }
 
         return List.of(Shape.of(config.filters, outHeight, outWidth));
     }
@@ -158,12 +150,9 @@ public class ConvLayer extends Layer {
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
         requireInputCount(inputs.length, 1, 1);
-        requireRank("input", inputs[0].shape(), 4, 4);
-        Tensor input = inputs[0];
 
-        if (input.rank() != 4) {
-            throw Commons.illegalArgument("Expected input with rank 4 but got %s", input.rank());
-        }
+        Tensor input = inputs[0];
+        requireRank("input", input.shape(), 4, 4);
 
         Tensor w = param("kernel");
         Tensor b = param("bias");
@@ -180,7 +169,7 @@ public class ConvLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        ConvLayer copy = new ConvLayer(config);
+        Conv2D copy = new Conv2D(config);
         copyParameters(copy);
 
         return copy;

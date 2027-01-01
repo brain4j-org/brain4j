@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.RMSNormLayer;
+import org.brain4j.core.layer.impl.RMSNorm;
 
 /**
- * Codec for {@link RMSNormLayer}.
+ * Codec for {@link RMSNorm}.
  */
-public class RMSNormCodec implements JsonCodec<RMSNormLayer> {
+public class RMSNormCodec implements JsonCodec<RMSNorm> {
 
     /**
      * {@inheritDoc}
@@ -23,15 +23,15 @@ public class RMSNormCodec implements JsonCodec<RMSNormLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<RMSNormLayer> targetClass() {
-        return RMSNormLayer.class;
+    public Class<RMSNorm> targetClass() {
+        return RMSNorm.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(RMSNormLayer layer, ObjectNode out) {
+    public void write(RMSNorm layer, ObjectNode out) {
         out.put("epsilon", layer.config().epsilon());
     }
 
@@ -39,8 +39,8 @@ public class RMSNormCodec implements JsonCodec<RMSNormLayer> {
      * {@inheritDoc}
      */
     @Override
-    public RMSNormLayer parse(JsonNode in) {
+    public RMSNorm parse(JsonNode in) {
         double eps = in.get("epsilon").asDouble();
-        return new RMSNormLayer(eps);
+        return new RMSNorm(eps);
     }
 }

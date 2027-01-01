@@ -7,10 +7,10 @@ import java.util.random.RandomGenerator;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.brain4j.core.layer.Layer;
-import org.brain4j.core.layer.impl.DenseLayer;
-import org.brain4j.core.layer.impl.NormLayer;
-import org.brain4j.core.layer.impl.transformer.EmbeddingLayer;
-import org.brain4j.core.layer.impl.transformer.PosEncodeLayer;
+import org.brain4j.core.layer.impl.Dense;
+import org.brain4j.core.layer.impl.LayerNorm;
+import org.brain4j.core.layer.impl.transformer.Embedding;
+import org.brain4j.core.layer.impl.transformer.PositionalEncoding;
 import org.brain4j.core.layer.impl.transformer.Transformer;
 import org.brain4j.core.layer.impl.transformer.attention.MaskedMultiHeadAttention;
 import org.brain4j.core.layer.impl.transformer.attention.MultiHeadAttention;
@@ -92,9 +92,9 @@ public class GPT2Adapter implements ArchitectureAdapter {
             throw Commons.illegalState("Unable to find positional encoding!");
         }
 
-        EmbeddingLayer embeddingLayer = new EmbeddingLayer(vocabSize, embeddingDim);
-        DenseLayer vocabLayer = new DenseLayer(vocabSize);
-        PosEncodeLayer posEncodeLayer = new PosEncodeLayer(context, embeddingDim, posEncode);
+        Embedding embeddingLayer = new Embedding(vocabSize, embeddingDim);
+        Dense vocabLayer = new Dense(vocabSize);
+        PositionalEncoding posEncodeLayer = new PositionalEncoding(context, embeddingDim, posEncode);
 
         embeddingLayer.registerParam("weights", embedding);
 
@@ -115,7 +115,7 @@ public class GPT2Adapter implements ArchitectureAdapter {
         
         TokenSelectionLayer selectionLayer = new TokenSelectionLayer();
         
-        NormLayer normLayer = new NormLayer();
+        LayerNorm normLayer = new LayerNorm();
         Tensor lnGamma = findContaining("ln_f.weight", weights);
         Tensor lnBeta = findContaining("ln_f.bias", weights);
         
@@ -139,7 +139,7 @@ public class GPT2Adapter implements ArchitectureAdapter {
                 dropout,
                 false,
                 new GELU(),
-                NormLayer::new
+                LayerNorm::new
             ));
         }
 
@@ -156,8 +156,8 @@ public class GPT2Adapter implements ArchitectureAdapter {
         }
 
         private void loadWeights(String prefix, Map<String, Tensor> weights) {
-            NormLayer firstNorm = (NormLayer) norm1;
-            NormLayer secondNorm = (NormLayer) norm2;
+            LayerNorm firstNorm = (LayerNorm) norm1;
+            LayerNorm secondNorm = (LayerNorm) norm2;
 
             firstNorm.registerParam("weights", findContaining(prefix + "ln_1.weight", weights));
             firstNorm.registerParam("bias", findContaining(prefix + "ln_1.bias", weights));

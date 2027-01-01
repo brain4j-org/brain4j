@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.ConcatLayer;
+import org.brain4j.core.layer.impl.Concat;
 
 /**
- * Codec for {@link ConcatLayer}.
+ * Codec for {@link Concat}.
  */
-public class ConcatCodec implements JsonCodec<ConcatLayer> {
+public class ConcatCodec implements JsonCodec<Concat> {
 
     /**
      * {@inheritDoc}
@@ -23,15 +23,15 @@ public class ConcatCodec implements JsonCodec<ConcatLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<ConcatLayer> targetClass() {
-        return ConcatLayer.class;
+    public Class<Concat> targetClass() {
+        return Concat.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(ConcatLayer concatLayer, ObjectNode out) {
+    public void write(Concat concatLayer, ObjectNode out) {
         out.put("dimension", concatLayer.config().dimension());
     }
 
@@ -39,8 +39,8 @@ public class ConcatCodec implements JsonCodec<ConcatLayer> {
      * {@inheritDoc}
      */
     @Override
-    public ConcatLayer parse(JsonNode in) {
+    public Concat parse(JsonNode in) {
         int dim = in.get("dimension").asInt();
-        return new ConcatLayer(dim);
+        return new Concat(dim);
     }
 }

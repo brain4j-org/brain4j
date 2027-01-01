@@ -8,8 +8,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.brain4j.core.codec.JsonCodec;
 import org.brain4j.core.importing.io.LayerIO;
 import org.brain4j.core.layer.Layer;
-import org.brain4j.core.layer.impl.NormLayer;
-import org.brain4j.core.layer.impl.RMSNormLayer;
+import org.brain4j.core.layer.impl.LayerNorm;
+import org.brain4j.core.layer.impl.RMSNorm;
 import org.brain4j.core.layer.impl.transformer.Transformer;
 import org.brain4j.math.activation.Activation;
 import org.brain4j.math.activation.impl.GELU;
@@ -58,8 +58,8 @@ public interface TransformerCodec<T extends Transformer<?>> extends JsonCodec<T>
             double epsilon = in.get("norm_epsilon").asDouble();
             String norm = in.path("norm").asText();
             normSupplier = "rms_norm".equals(norm)
-                ? () -> new RMSNormLayer(epsilon)
-                : () -> new NormLayer(epsilon);
+                ? () -> new RMSNorm(epsilon)
+                : () -> new LayerNorm(epsilon);
         }
 
         return new Transformer.Config(dim, projDim, heads, dropout, gating, activation, normSupplier);
@@ -99,9 +99,9 @@ public interface TransformerCodec<T extends Transformer<?>> extends JsonCodec<T>
         JsonCodec<? extends Layer> codec = (JsonCodec<? extends Layer>) LayerIO.LAYER_CODECS.get(normInstance.getClass());
         out.put("norm", codec.type());
 
-        if (normInstance instanceof NormLayer norm) {
+        if (normInstance instanceof LayerNorm norm) {
             out.put("norm_epsilon", norm.config().epsilon());
-        } else if (normInstance instanceof RMSNormLayer norm) {
+        } else if (normInstance instanceof RMSNorm norm) {
             out.put("norm_epsilon", norm.config().epsilon());
         }
     }
@@ -148,14 +148,14 @@ public interface TransformerCodec<T extends Transformer<?>> extends JsonCodec<T>
      */
     default Supplier<Layer> parseNormSupplier(JsonNode node) {
         if (node == null) {
-            return NormLayer::new;
+            return LayerNorm::new;
         }
 
         String type = node.asText();
 
         return switch (type) {
-            case "norm" -> NormLayer::new;
-            case "rms_norm" -> RMSNormLayer::new;
+            case "norm" -> LayerNorm::new;
+            case "rms_norm" -> RMSNorm::new;
             default -> throw Commons.illegalArgument("Unknown norm type: %s", type);
         };
     }

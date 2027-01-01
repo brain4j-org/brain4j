@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.LSTMLayer;
+import org.brain4j.core.layer.impl.LSTM;
 
 /**
- * Codec for {@link LSTMLayer}.
+ * Codec for {@link LSTM}.
  */
-public class LSTMCodec implements JsonCodec<LSTMLayer> {
+public class LSTMCodec implements JsonCodec<LSTM> {
 
     /**
      * {@inheritDoc}
@@ -23,15 +23,15 @@ public class LSTMCodec implements JsonCodec<LSTMLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<LSTMLayer> targetClass() {
-        return LSTMLayer.class;
+    public Class<LSTM> targetClass() {
+        return LSTM.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(LSTMLayer lstmLayer, ObjectNode out) {
+    public void write(LSTM lstmLayer, ObjectNode out) {
         out.put("hidden_dimension", lstmLayer.config().hiddenDimension());
         out.put("return_sequences", lstmLayer.config().returnSequences());
     }
@@ -40,9 +40,9 @@ public class LSTMCodec implements JsonCodec<LSTMLayer> {
      * {@inheritDoc}
      */
     @Override
-    public LSTMLayer parse(JsonNode in) {
+    public LSTM parse(JsonNode in) {
         int hiddenDimension = in.get("hidden_dimension").asInt();
         boolean returnSequences = in.get("return_sequences").asBoolean();
-        return new LSTMLayer(hiddenDimension, returnSequences);
+        return new LSTM(hiddenDimension, returnSequences);
     }
 }

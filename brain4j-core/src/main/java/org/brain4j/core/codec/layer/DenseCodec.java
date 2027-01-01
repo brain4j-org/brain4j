@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.DenseLayer;
+import org.brain4j.core.layer.impl.Dense;
 
 /**
- * Codec for {@link DenseLayer}.
+ * Codec for {@link Dense}.
  */
-public class DenseCodec implements JsonCodec<DenseLayer> {
+public class DenseCodec implements JsonCodec<Dense> {
 
     /**
      * {@inheritDoc}
@@ -23,15 +23,15 @@ public class DenseCodec implements JsonCodec<DenseLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<DenseLayer> targetClass() {
-        return DenseLayer.class;
+    public Class<Dense> targetClass() {
+        return Dense.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(DenseLayer denseLayer, ObjectNode out) {
+    public void write(Dense denseLayer, ObjectNode out) {
         out.put("dimension", denseLayer.config().outDimension());
     }
 
@@ -39,8 +39,8 @@ public class DenseCodec implements JsonCodec<DenseLayer> {
      * {@inheritDoc}
      */
     @Override
-    public DenseLayer parse(JsonNode in) {
+    public Dense parse(JsonNode in) {
         int dim = in.get("dimension").asInt();
-        return new DenseLayer(dim);
+        return new Dense(dim);
     }
 }

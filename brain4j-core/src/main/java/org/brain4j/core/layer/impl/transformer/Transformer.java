@@ -8,9 +8,9 @@ import java.util.function.Supplier;
 import java.util.random.RandomGenerator;
 
 import org.brain4j.core.layer.Layer;
-import org.brain4j.core.layer.impl.DenseLayer;
-import org.brain4j.core.layer.impl.DropoutLayer;
-import org.brain4j.core.layer.impl.NormLayer;
+import org.brain4j.core.layer.impl.Dense;
+import org.brain4j.core.layer.impl.Dropout;
+import org.brain4j.core.layer.impl.LayerNorm;
 import org.brain4j.core.layer.impl.transformer.attention.MaskedMultiHeadAttention;
 import org.brain4j.core.layer.impl.transformer.attention.MultiHeadAttention;
 import org.brain4j.core.training.optimizer.Optimizer;
@@ -28,15 +28,18 @@ import org.brain4j.math.weightsinit.impl.UniformXavierInit;
  * Combines attention with a feed-forward block and residuals.
  * Use it as the base for encoder and decoder stacks.
  *
+ * <p>Accepts one input of shape {@code [batch, sequence, embedding]}. The
+ * embedding width must match the configured model width.
+ *
  * @param <T> the concrete transformer type
  */
 public abstract class Transformer<T extends Transformer<T>> extends Layer {
 
     protected final Config config;
-    protected DenseLayer upProj;
-    protected DenseLayer gateProj;
-    protected DenseLayer downProj;
-    protected DropoutLayer dropout;
+    protected Dense upProj;
+    protected Dense gateProj;
+    protected Dense downProj;
+    protected Dropout dropout;
     protected Layer norm1;
     protected Layer norm2;
     protected Layer attention;
@@ -65,7 +68,7 @@ public abstract class Transformer<T extends Transformer<T>> extends Layer {
      * Create a block with the given activation.
      */
     public Transformer(int embedDim, int heads, double dropout, Activation activation) {
-        this(new Config(embedDim, 4 * embedDim, heads, dropout, false, activation, NormLayer::new));
+        this(new Config(embedDim, 4 * embedDim, heads, dropout, false, activation, LayerNorm::new));
     }
 
     /**
@@ -75,16 +78,16 @@ public abstract class Transformer<T extends Transformer<T>> extends Layer {
         super(config.activation);
         this.config = config;
 
-        this.dropout = new DropoutLayer(config.dropout);
+        this.dropout = new Dropout(config.dropout);
         this.weightInit = new UniformXavierInit();
         this.norm1 = config.normSupplier.get();
         this.norm2 = config.normSupplier.get();
-        this.upProj = new DenseLayer(config.projDim);
-        this.downProj = new DenseLayer(config.embedDim);
+        this.upProj = new Dense(config.projDim);
+        this.downProj = new Dense(config.embedDim);
         this.attention = attention();
 
         if (config.gating) {
-            this.gateProj = new DenseLayer(config.projDim);
+            this.gateProj = new Dense(config.projDim);
         }
     }
 
@@ -360,6 +363,9 @@ public abstract class Transformer<T extends Transformer<T>> extends Layer {
     /**
      * Encoder block with bidirectional attention.
      * Use it to build transformer encoders.
+     *
+     * <p>Accepts one input of shape {@code [batch, sequence, embedding]} with
+     * the configured embedding width.
      */
     public static class Encoder extends Transformer<Encoder> {
 
@@ -404,6 +410,9 @@ public abstract class Transformer<T extends Transformer<T>> extends Layer {
     /**
      * Decoder block with causal attention.
      * Use it to build autoregressive transformers.
+     *
+     * <p>Accepts one input of shape {@code [batch, sequence, embedding]} with
+     * the configured embedding width.
      */
     public static class Decoder extends Transformer<Decoder> {
 

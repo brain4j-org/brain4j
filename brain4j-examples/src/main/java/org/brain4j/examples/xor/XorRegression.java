@@ -1,6 +1,6 @@
 package org.brain4j.examples.xor;
 
-import org.brain4j.core.layer.impl.DenseLayer;
+import org.brain4j.core.layer.impl.Dense;
 import org.brain4j.core.model.impl.Sequential;
 import org.brain4j.math.activation.impl.ReLU;
 import org.brain4j.math.activation.impl.Sigmoid;
@@ -26,9 +26,9 @@ public class XorRegression {
         
         ListDataSource dataSource = new ListDataSource(samples, false, 1);
         ModelLayout layout = ModelLayout.of(Shape.of(2),
-            new DenseLayer(16, new ReLU()),
-            new DenseLayer(16, new ReLU()),
-            new DenseLayer(1, new Sigmoid())
+            new Dense(16, new ReLU()),
+            new Dense(16, new ReLU()),
+            new Dense(1, new Sigmoid())
         );
         
         Sequential model = layout.compile(42);

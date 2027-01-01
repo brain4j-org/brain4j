@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import org.brain4j.core.importing.format.impl.BrainFormat;
-import org.brain4j.core.layer.impl.DenseLayer;
+import org.brain4j.core.layer.impl.Dense;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Sequential;
 import org.brain4j.core.training.updater.impl.StochasticUpdater;
@@ -32,13 +32,13 @@ class ProjectionWeightsTest {
     @Test
     void preservesSeededValuesAndUpdatesTheSameStorage() {
         List<Shape> shapes = List.of(Shape.of(67));
-        DenseLayer layer = new DenseLayer(11);
+        Dense layer = new Dense(11);
         layer.build(shapes);
         layer.initWeights(shapes, new SplittableRandom(123));
         layer.initAutoGrad();
         CpuTensor weights = (CpuTensor) layer.param("weights");
         float[] storage = weights.matrixData();
-        DenseLayer reference = new DenseLayer(11);
+        Dense reference = new Dense(11);
         reference.registerParam("weights", Tensors.zeros(67, 11));
         reference.initWeights(shapes, new SplittableRandom(123));
         Tensor expected = reference.param("weights");
@@ -63,7 +63,7 @@ class ProjectionWeightsTest {
 
     @Test
     void preservesWeightLayoutAcrossCopiesAndCheckpoints(@TempDir Path directory) {
-        Sequential model = ModelLayout.of(Shape.of(67), new DenseLayer(11)).compile(42);
+        Sequential model = ModelLayout.of(Shape.of(67), new Dense(11)).compile(42);
         Tensor weights = model.layers().getFirst().param("weights");
         Tensor copy = model.layers().getFirst().copy().param("weights");
         assertEquals(DeviceUtils.isSimdAvailable(), copy.transposed());

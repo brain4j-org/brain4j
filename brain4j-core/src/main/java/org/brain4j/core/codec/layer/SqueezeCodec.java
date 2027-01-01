@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.utility.SqueezeLayer;
+import org.brain4j.core.layer.impl.utility.Squeeze;
 
 /**
- * Codec for {@link SqueezeLayer}.
+ * Codec for {@link Squeeze}.
  */
-public class SqueezeCodec implements JsonCodec<SqueezeLayer> {
+public class SqueezeCodec implements JsonCodec<Squeeze> {
 
     /**
      * {@inheritDoc}
@@ -23,15 +23,15 @@ public class SqueezeCodec implements JsonCodec<SqueezeLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<SqueezeLayer> targetClass() {
-        return SqueezeLayer.class;
+    public Class<Squeeze> targetClass() {
+        return Squeeze.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(SqueezeLayer layer, ObjectNode out) {
+    public void write(Squeeze layer, ObjectNode out) {
         out.put("dimension", layer.config().dimension());
     }
 
@@ -39,8 +39,8 @@ public class SqueezeCodec implements JsonCodec<SqueezeLayer> {
      * {@inheritDoc}
      */
     @Override
-    public SqueezeLayer parse(JsonNode in) {
+    public Squeeze parse(JsonNode in) {
         int dim = in.get("dimension").asInt();
-        return new SqueezeLayer(dim);
+        return new Squeeze(dim);
     }
 }

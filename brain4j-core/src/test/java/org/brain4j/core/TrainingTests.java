@@ -1,22 +1,22 @@
 package org.brain4j.core;
 
-import org.brain4j.core.layer.impl.DenseLayer;
-import org.brain4j.core.layer.impl.DropoutLayer;
-import org.brain4j.core.layer.impl.LSTMLayer;
-import org.brain4j.core.layer.impl.MaxPoolLayer;
-import org.brain4j.core.layer.impl.NormLayer;
-import org.brain4j.core.layer.impl.RMSNormLayer;
-import org.brain4j.core.layer.impl.ReshapeLayer;
-import org.brain4j.core.layer.impl.ConvLayer;
+import org.brain4j.core.layer.impl.Dense;
+import org.brain4j.core.layer.impl.Dropout;
+import org.brain4j.core.layer.impl.LSTM;
+import org.brain4j.core.layer.impl.MaxPool2D;
+import org.brain4j.core.layer.impl.LayerNorm;
+import org.brain4j.core.layer.impl.RMSNorm;
+import org.brain4j.core.layer.impl.Reshape;
+import org.brain4j.core.layer.impl.Conv2D;
 import org.brain4j.core.layer.impl.transformer.Transformer;
 import org.brain4j.core.layer.impl.transformer.attention.MaskedMultiHeadAttention;
-import org.brain4j.core.layer.impl.transformer.EmbeddingLayer;
-import org.brain4j.core.layer.impl.transformer.PosEncodeLayer;
+import org.brain4j.core.layer.impl.transformer.Embedding;
+import org.brain4j.core.layer.impl.transformer.PositionalEncoding;
 import org.brain4j.core.layer.impl.transformer.attention.MultiHeadAttention;
-import org.brain4j.core.layer.impl.utility.ActivationLayer;
-import org.brain4j.core.layer.impl.utility.SelectLayer;
-import org.brain4j.core.layer.impl.utility.SliceLayer;
-import org.brain4j.core.layer.impl.utility.SqueezeLayer;
+import org.brain4j.core.layer.impl.utility.Activate;
+import org.brain4j.core.layer.impl.utility.Select;
+import org.brain4j.core.layer.impl.utility.Slice;
+import org.brain4j.core.layer.impl.utility.Squeeze;
 import org.brain4j.core.model.Model;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Sequential;
@@ -44,7 +44,7 @@ public class TrainingTests {
     @Test
     void trainingRunsOnSimpleRegression() {
         ModelLayout layout = ModelLayout.of(Shape.of(2),
-            new DenseLayer(1)
+            new Dense(1)
         );
         
         Sequential model = layout.compile(42);
@@ -75,10 +75,10 @@ public class TrainingTests {
     @Test
     void trainingRunsOnConvStack() {
         ModelLayout layout = ModelLayout.of(Shape.of(1, 6, 6),
-            new ConvLayer(2, 3, 3, 1, Activations.RELU.function()),
-            new MaxPoolLayer(2, 2, 2),
-            new ReshapeLayer(Shape.of(8)),
-            new DenseLayer(3, Activations.LINEAR.function())
+            new Conv2D(2, 3, 3, 1, Activations.RELU.function()),
+            new MaxPool2D(2, 2, 2),
+            new Reshape(Shape.of(8)),
+            new Dense(3, Activations.LINEAR.function())
         );
         
         Model model = layout.compile(7);
@@ -106,11 +106,11 @@ public class TrainingTests {
     @Test
     void trainingRunsOnUtilityStack() {
         ModelLayout layout = ModelLayout.of(Shape.of(2, 3),
-            new SliceLayer(Range.all(), Range.interval(0, 2)),
-            new SqueezeLayer(-1),
-            new ReshapeLayer(Shape.of(4)),
-            new ActivationLayer(Activations.TANH),
-            new DenseLayer(2)
+            new Slice(Range.all(), Range.interval(0, 2)),
+            new Squeeze(-1),
+            new Reshape(Shape.of(4)),
+            new Activate(Activations.TANH),
+            new Dense(2)
         );
         
         Model model = layout.compile(9);
@@ -138,10 +138,10 @@ public class TrainingTests {
     @Test
     void trainingRunsOnDualBranchSelect() {
         ModelLayout layout = ModelLayout.of(Shape.of(4),
-            new DenseLayer(4),
-            new DenseLayer(4),
-            new SelectLayer(0),
-            new DenseLayer(1)
+            new Dense(4),
+            new Dense(4),
+            new Select(0),
+            new Dense(1)
         );
         
         Model model = layout.compile(11);
@@ -169,10 +169,10 @@ public class TrainingTests {
     @Test
     void trainingRunsOnNormStack() {
         ModelLayout layout = ModelLayout.of(Shape.of(4),
-            new DenseLayer(4),
-            new NormLayer(),
-            new RMSNormLayer(),
-            new DenseLayer(2)
+            new Dense(4),
+            new LayerNorm(),
+            new RMSNorm(),
+            new Dense(2)
         );
         
         Model model = layout.compile(13);
@@ -201,7 +201,7 @@ public class TrainingTests {
     void trainingRunsOnTransformerEncoder() {
         ModelLayout layout = ModelLayout.of(Shape.of(3, 4),
             new Transformer.Encoder(4, 2, 0.0),
-            new DenseLayer(2)
+            new Dense(2)
         );
         
         Model model = layout.compile(21);
@@ -230,7 +230,7 @@ public class TrainingTests {
     void trainingRunsOnTransformerDecoder() {
         ModelLayout layout = ModelLayout.of(Shape.of(3, 4),
             new Transformer.Decoder(4, 2, 0.0),
-            new DenseLayer(2)
+            new Dense(2)
         );
         
         Model model = layout.compile(23);
@@ -258,9 +258,9 @@ public class TrainingTests {
     @Test
     void trainingRunsOnEmbeddingAndPositional() {
         ModelLayout layout = ModelLayout.of(Shape.of(5),
-            new EmbeddingLayer(10, 4),
-            new PosEncodeLayer(32, 4),
-            new DenseLayer(3)
+            new Embedding(10, 4),
+            new PositionalEncoding(32, 4),
+            new Dense(3)
         );
         
         Model model = layout.compile(31);
@@ -288,8 +288,8 @@ public class TrainingTests {
     @Test
     void trainingRunsOnLstm() {
         ModelLayout layout = ModelLayout.of(Shape.of(3, 4),
-            new LSTMLayer(5, true),
-            new DenseLayer(2)
+            new LSTM(5, true),
+            new Dense(2)
         );
         
         Model model = layout.compile(51);
@@ -318,7 +318,7 @@ public class TrainingTests {
     void trainingRunsOnAttentionBlock() {
         ModelLayout layout = ModelLayout.of(Shape.of(3, 4),
             new MultiHeadAttention(2, 4),
-            new DenseLayer(2)
+            new Dense(2)
         );
         
         Model model = layout.compile(61);
@@ -347,7 +347,7 @@ public class TrainingTests {
     void trainingRunsOnMaskedAttentionBlock() {
         ModelLayout layout = ModelLayout.of(Shape.of(3, 4),
             new MaskedMultiHeadAttention(2, 4),
-            new DenseLayer(2)
+            new Dense(2)
         );
         
         Model model = layout.compile(71);
@@ -375,10 +375,10 @@ public class TrainingTests {
     @Test
     void trainingRunsOnDropoutAndActivation() {
         ModelLayout layout = ModelLayout.of(Shape.of(4),
-            new DenseLayer(4),
-            new DropoutLayer(0.2),
-            new ActivationLayer(Activations.RELU),
-            new DenseLayer(1)
+            new Dense(4),
+            new Dropout(0.2),
+            new Activate(Activations.RELU),
+            new Dense(1)
         );
         
         Model model = layout.compile(41);

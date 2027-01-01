@@ -4,13 +4,13 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.ConvLayer;
+import org.brain4j.core.layer.impl.Conv2D;
 import org.brain4j.math.activation.impl.Linear;
 
 /**
- * Codec for {@link ConvLayer}.
+ * Codec for {@link Conv2D}.
  */
-public class ConvCodec implements JsonCodec<ConvLayer> {
+public class ConvCodec implements JsonCodec<Conv2D> {
 
     /**
      * {@inheritDoc}
@@ -24,15 +24,15 @@ public class ConvCodec implements JsonCodec<ConvLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<ConvLayer> targetClass() {
-        return ConvLayer.class;
+    public Class<Conv2D> targetClass() {
+        return Conv2D.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(ConvLayer conv, ObjectNode out) {
+    public void write(Conv2D conv, ObjectNode out) {
         out.put("filters", conv.config().filters());
         out.put("channels", conv.channels());
         out.put("kernel_width", conv.config().kernelWidth());
@@ -45,13 +45,13 @@ public class ConvCodec implements JsonCodec<ConvLayer> {
      * {@inheritDoc}
      */
     @Override
-    public ConvLayer parse(JsonNode in) {
+    public Conv2D parse(JsonNode in) {
         int filters = in.get("filters").asInt();
         int kernelWidth = in.get("kernel_width").asInt();
         int kernelHeight = in.get("kernel_height").asInt();
         int stride = in.path("stride").asInt(1);
         int padding = in.path("padding").asInt(0);
 
-        return new ConvLayer(filters, kernelWidth, kernelHeight, stride, padding, new Linear());
+        return new Conv2D(filters, kernelWidth, kernelHeight, stride, padding, new Linear());
     }
 }

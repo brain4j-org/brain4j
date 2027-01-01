@@ -24,8 +24,8 @@ import org.brain4j.core.importing.onnx.ProtoOnnx.NodeProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.TensorProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.TensorProto.DataType;
 import org.brain4j.core.layer.Node;
-import org.brain4j.core.layer.impl.GraphConvLayer;
-import org.brain4j.core.layer.impl.utility.SelectLayer;
+import org.brain4j.core.layer.impl.GraphConv;
+import org.brain4j.core.layer.impl.utility.Select;
 import org.brain4j.core.model.impl.Graph;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.data.StatesCache;
@@ -58,7 +58,7 @@ class OnnxConstantInputTest {
     void graphConvolutionPreservesInputOrderAndSharedDependencies() throws IOException {
         Node features = Node.input(Shape.of(3, 2));
         Node adjacency = Node.input(Shape.of(3, 3));
-        GraphConvLayer layer = new GraphConvLayer(1);
+        GraphConv layer = new GraphConv(1);
         Graph graph = Graph.of(layer.apply(features, adjacency));
         layer.param("weights").set(2, 0, 0);
         layer.param("weights").set(-1, 1, 0);
@@ -115,7 +115,7 @@ class OnnxConstantInputTest {
     @Test
     void meanAndExpandedContextPreserveValuesAndGradients() throws IOException {
         Node input = Node.input(Shape.of(2, 3));
-        Graph graph = Graph.of(new SelectLayer(0) {
+        Graph graph = Graph.of(new Select(0) {
             /**
              * {@inheritDoc}
              */

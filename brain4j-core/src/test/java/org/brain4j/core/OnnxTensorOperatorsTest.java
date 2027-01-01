@@ -14,17 +14,17 @@ import org.brain4j.core.importing.onnx.ProtoOnnx.ModelProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.NodeProto;
 import org.brain4j.core.importing.onnx.ProtoOnnx.TensorProto.DataType;
 import org.brain4j.core.layer.Layer;
-import org.brain4j.core.layer.impl.ConvLayer;
-import org.brain4j.core.layer.impl.DropoutLayer;
-import org.brain4j.core.layer.impl.LSTMLayer;
-import org.brain4j.core.layer.impl.LiquidLayer;
-import org.brain4j.core.layer.impl.MaxPoolLayer;
-import org.brain4j.core.layer.impl.RMSNormLayer;
-import org.brain4j.core.layer.impl.ScaleLayer;
-import org.brain4j.core.layer.impl.transformer.EmbeddingLayer;
+import org.brain4j.core.layer.impl.Conv2D;
+import org.brain4j.core.layer.impl.Dropout;
+import org.brain4j.core.layer.impl.LSTM;
+import org.brain4j.core.layer.impl.Liquid;
+import org.brain4j.core.layer.impl.MaxPool2D;
+import org.brain4j.core.layer.impl.RMSNorm;
+import org.brain4j.core.layer.impl.Scale;
+import org.brain4j.core.layer.impl.transformer.Embedding;
 import org.brain4j.core.layer.impl.transformer.Transformer;
-import org.brain4j.core.layer.impl.utility.ActivationLayer;
-import org.brain4j.core.layer.impl.utility.SelectLayer;
+import org.brain4j.core.layer.impl.utility.Activate;
+import org.brain4j.core.layer.impl.utility.Select;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Graph;
 import org.brain4j.math.Tensors;
@@ -54,7 +54,7 @@ class OnnxTensorOperatorsTest {
 
     @Test
     void exportsSpatialGeometryInHeightWidthOrder() throws IOException {
-        Graph cnn = model(Shape.of(2, 9, 10), new ConvLayer(3, 3, 2, 2, new ReLU()), new MaxPoolLayer(1, 2, 3));
+        Graph cnn = model(Shape.of(2, 9, 10), new Conv2D(3, 3, 2, 2, new ReLU()), new MaxPool2D(1, 2, 3));
         Tensor x = Tensors.zeros(1, 2, 9, 10);
 
         for (int i = 0; i < x.elements(); i++) {
@@ -69,8 +69,8 @@ class OnnxTensorOperatorsTest {
 
     @Test
     void castsGatherIndicesAndPreservesRmsNormAndTemperature() throws IOException {
-        Graph model = model(Shape.of(3), new EmbeddingLayer(8, 4), new RMSNormLayer(0.002),
-            new ActivationLayer(new Softmax(2.5)));
+        Graph model = model(Shape.of(3), new Embedding(8, 4), new RMSNorm(0.002),
+            new Activate(new Softmax(2.5)));
         ModelProto proto = verify(model, Tensors.create(new int[] {1, 3}, 7, 1, 7));
         assertEquals(23, proto.getOpsetImport(0).getVersion());
         NodeProto cast = node(proto, "Cast");
@@ -82,8 +82,8 @@ class OnnxTensorOperatorsTest {
 
     @Test
     void tracesInferenceAndKeepsScalersConnectedToNewInputs() throws IOException {
-        Graph model = model(Shape.of(4), new ScaleLayer(new MinMaxScaler(0, 1, -2, 2)),
-            new DropoutLayer(0.5), new ScaleLayer(new ZScoreScaler(1, 2)));
+        Graph model = model(Shape.of(4), new Scale(new MinMaxScaler(0, 1, -2, 2)),
+            new Dropout(0.5), new Scale(new ZScoreScaler(1, 2)));
         ModelProto proto = verify(model, Tensors.ones(1, 4), Tensors.create(new int[] {1, 4}, 1, 0, -2, 2));
         assertEquals(6, proto.getGraph().getNodeCount());
     }
@@ -92,7 +92,7 @@ class OnnxTensorOperatorsTest {
     void importsRecurrentConstantsAndTransformerShapeOperators() throws IOException {
         Tensor x = Tensors.create(new int[] {1, 3, 4}, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12);
 
-        for (Layer layer : List.of(new LSTMLayer(5, true), new LiquidLayer(5), new Transformer.Decoder(4, 2, 0.5))) {
+        for (Layer layer : List.of(new LSTM(5, true), new Liquid(5), new Transformer.Decoder(4, 2, 0.5))) {
             ModelProto proto = verify(model(Shape.of(3, 4), layer), x);
             assertEquals(5, node(proto, "Slice").getInputCount());
 
@@ -107,7 +107,7 @@ class OnnxTensorOperatorsTest {
 
     @Test
     void preservesTensorPowerFlipExtremaAndNamedMappings() throws IOException {
-        Graph model = model(Shape.of(2, 3), new SelectLayer(0) {
+        Graph model = model(Shape.of(2, 3), new Select(0) {
             /**
              * {@inheritDoc}
              */
@@ -126,7 +126,7 @@ class OnnxTensorOperatorsTest {
 
     @Test
     void refusesToGuessTheMeaningOfAnonymousMappings() {
-        Graph graph = model(Shape.of(2), new SelectLayer(0) {
+        Graph graph = model(Shape.of(2), new Select(0) {
             /**
              * {@inheritDoc}
              */

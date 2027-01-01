@@ -9,13 +9,13 @@ import org.junit.jupiter.api.io.TempDir;
 import org.brain4j.core.importing.format.impl.BrainFormat;
 import org.brain4j.core.importing.format.impl.OnnxFormat;
 import org.brain4j.core.layer.Layer;
-import org.brain4j.core.layer.impl.ConvLayer;
-import org.brain4j.core.layer.impl.DenseLayer;
-import org.brain4j.core.layer.impl.RMSNormLayer;
-import org.brain4j.core.layer.impl.transformer.ClassTokenLayer;
-import org.brain4j.core.layer.impl.transformer.PosEncodeLayer;
+import org.brain4j.core.layer.impl.Conv2D;
+import org.brain4j.core.layer.impl.Dense;
+import org.brain4j.core.layer.impl.RMSNorm;
+import org.brain4j.core.layer.impl.transformer.ClassToken;
+import org.brain4j.core.layer.impl.transformer.PositionalEncoding;
 import org.brain4j.core.layer.impl.transformer.Transformer;
-import org.brain4j.core.layer.impl.utility.SliceLayer;
+import org.brain4j.core.layer.impl.utility.Slice;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Sequential;
 import org.brain4j.math.Tensors;
@@ -44,7 +44,7 @@ class CheckpointPersistenceTest {
     @Test
     void transformerRestoresAllParameterOwnersAndNormalizationSettings() {
         Transformer.Config config = new Transformer.Config(4, 8, 2, 0.2, true, new Swish(),
-            () -> new RMSNormLayer(0.002));
+            () -> new RMSNorm(0.002));
         Transformer.Decoder decoder = new Transformer.Decoder(config);
         Transformer.Encoder encoder = new Transformer.Encoder(4, 2, 0);
         Sequential model = ModelLayout.of(Shape.of(3, 4), encoder, decoder).compile(735);
@@ -61,7 +61,7 @@ class CheckpointPersistenceTest {
         assertTrue(first.sublayers().get("attention").frozen());
         assertFalse(first.sublayers().get("up_proj").frozen());
         Transformer.Decoder loaded = assertInstanceOf(Transformer.Decoder.class, restored.layers().getLast());
-        RMSNormLayer norm = assertInstanceOf(RMSNormLayer.class, loaded.sublayers().get("norm1"));
+        RMSNorm norm = assertInstanceOf(RMSNorm.class, loaded.sublayers().get("norm1"));
         assertEquals(0.002, norm.config().epsilon());
         assertTrue(loaded.frozen());
 
@@ -78,7 +78,7 @@ class CheckpointPersistenceTest {
     @Test
     void positionalRowsSurviveCompilationAndReload() {
         Tensor rows = Tensors.create(new int[] {2, 2}, 3, 7, -1, 5);
-        Sequential model = ModelLayout.of(Shape.of(2, 2), new PosEncodeLayer(2, 2, rows).freeze()).compile(42);
+        Sequential model = ModelLayout.of(Shape.of(2, 2), new PositionalEncoding(2, 2, rows).freeze()).compile(42);
         Sequential restored = roundTrip(model);
         assertTrue(restored.layers().getFirst().frozen());
         assertArrayEquals(rows.data(), restored.predict(new StatesCache(), Tensors.zeros(1, 2, 2))[0].data());
@@ -86,7 +86,7 @@ class CheckpointPersistenceTest {
 
     @Test
     void classificationTokenIsSharedTrainableAndSaved() {
-        ClassTokenLayer layer = new ClassTokenLayer();
+        ClassToken layer = new ClassToken();
         Sequential model = ModelLayout.of(Shape.of(2, 2), layer).compile(42);
         Tensor token = layer.param("token");
         token.set(7, 0, 0, 0);
@@ -105,7 +105,7 @@ class CheckpointPersistenceTest {
 
     @Test
     void serializationPreservesDenseLayoutAndCopiedActivation() {
-        DenseLayer layer = new DenseLayer(32, new ReLU());
+        Dense layer = new Dense(32, new ReLU());
         Sequential model = ModelLayout.of(Shape.of(128), layer).compile(735);
         layer.freeze();
         CpuTensor weights = (CpuTensor) layer.param("weights");
@@ -122,11 +122,11 @@ class CheckpointPersistenceTest {
     @Test
     void convolutionAndSliceKeepTheirConfiguration() {
         Sequential model = ModelLayout.of(Shape.of(1, 6, 6),
-            new ConvLayer(2, 3, 3, 1, 1, new ReLU()),
-            new SliceLayer(Range.all(), Range.all(), new Range(0, 4, 2))).compile(735);
+            new Conv2D(2, 3, 3, 1, 1, new ReLU()),
+            new Slice(Range.all(), Range.all(), new Range(0, 4, 2))).compile(735);
         Sequential loaded = roundTrip(model);
-        assertEquals(1, ((ConvLayer) loaded.layers().getFirst()).config().padding());
-        assertEquals(2, ((SliceLayer) loaded.layers().getLast()).ranges()[2].step());
+        assertEquals(1, ((Conv2D) loaded.layers().getFirst()).config().padding());
+        assertEquals(2, ((Slice) loaded.layers().getLast()).ranges()[2].step());
         Tensor x = Tensors.ones(1, 1, 6, 6);
         assertArrayEquals(model.predict(new StatesCache(), x)[0].data(), loaded.predict(new StatesCache(), x)[0].data());
     }

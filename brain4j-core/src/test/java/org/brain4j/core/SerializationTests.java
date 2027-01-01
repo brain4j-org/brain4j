@@ -5,7 +5,7 @@ import java.nio.file.Files;
 
 import org.brain4j.core.importing.io.ModelIO;
 import org.brain4j.core.importing.format.impl.BrainFormat;
-import org.brain4j.core.layer.impl.DenseLayer;
+import org.brain4j.core.layer.impl.Dense;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Sequential;
 import org.brain4j.math.Tensors;
@@ -20,7 +20,7 @@ class SerializationTests {
 
     @Test
     void brainFormatRoundTripsModel() throws Exception {
-        Sequential original = ModelLayout.of(Shape.of(2), new DenseLayer(3)).compile(123);
+        Sequential original = ModelLayout.of(Shape.of(2), new Dense(3)).compile(123);
         File file = Files.createTempFile("brain4j-roundtrip-", ".zip").toFile();
 
         try {
@@ -29,7 +29,7 @@ class SerializationTests {
 
             assertArrayEquals(original.layout().inputShape().dims(), loaded.layout().inputShape().dims());
             assertEquals(1, loaded.layers().size());
-            assertEquals(DenseLayer.class, loaded.layers().getFirst().getClass());
+            assertEquals(Dense.class, loaded.layers().getFirst().getClass());
             assertEquals(original.layers().getFirst().parameters().keySet(), loaded.layers().getFirst().parameters().keySet());
 
             for (String name : original.layers().getFirst().parameters().keySet()) {

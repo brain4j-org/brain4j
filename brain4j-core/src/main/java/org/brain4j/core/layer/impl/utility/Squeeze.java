@@ -13,8 +13,12 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Removes size-one dimensions from inputs.
  * Use it to drop dummy axes before dense or loss layers.
+ *
+ * <p>Accepts one or more batched inputs. A specific squeeze axis must have
+ * size one in each input. A configuration of {@code -1} removes all
+ * size-one sample axes.
  */
-public class SqueezeLayer extends Layer {
+public class Squeeze extends Layer {
 
     /**
      * Holds the dimension to squeeze, or -1 for all.
@@ -26,14 +30,14 @@ public class SqueezeLayer extends Layer {
     /**
      * Create a layer squeezing the given dimension.
      */
-    public SqueezeLayer(int dimension) {
+    public Squeeze(int dimension) {
         this(new Config(dimension));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public SqueezeLayer(Config config) {
+    public Squeeze(Config config) {
         this.config = config;
     }
 
@@ -110,7 +114,7 @@ public class SqueezeLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        return new SqueezeLayer(config);
+        return new Squeeze(config);
     }
 
     /**

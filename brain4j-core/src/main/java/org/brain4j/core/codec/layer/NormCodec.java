@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.NormLayer;
+import org.brain4j.core.layer.impl.LayerNorm;
 
 /**
- * Codec for {@link NormLayer}.
+ * Codec for {@link LayerNorm}.
  */
-public class NormCodec implements JsonCodec<NormLayer> {
+public class NormCodec implements JsonCodec<LayerNorm> {
 
     /**
      * {@inheritDoc}
@@ -23,15 +23,15 @@ public class NormCodec implements JsonCodec<NormLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<NormLayer> targetClass() {
-        return NormLayer.class;
+    public Class<LayerNorm> targetClass() {
+        return LayerNorm.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(NormLayer normLayer, ObjectNode out) {
+    public void write(LayerNorm normLayer, ObjectNode out) {
         out.put("epsilon", normLayer.config().epsilon());
     }
 
@@ -39,8 +39,8 @@ public class NormCodec implements JsonCodec<NormLayer> {
      * {@inheritDoc}
      */
     @Override
-    public NormLayer parse(JsonNode in) {
+    public LayerNorm parse(JsonNode in) {
         double epsilon = in.get("epsilon").asDouble();
-        return new NormLayer(epsilon);
+        return new LayerNorm(epsilon);
     }
 }

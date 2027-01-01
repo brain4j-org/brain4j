@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.ScaleLayer;
+import org.brain4j.core.layer.impl.Scale;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.scaler.FeatureScaler;
 
@@ -16,10 +16,10 @@ import static org.brain4j.core.importing.format.impl.BrainFormat.MAPPER;
 import static org.brain4j.core.importing.io.LayerIO.SCALER_CODECS;
 
 /**
- * Codec for {@link ScaleLayer}.
+ * Codec for {@link Scale}.
  * Delegates scaler persistence to the registered scaler codec.
  */
-public class ScaleCodec implements JsonCodec<ScaleLayer> {
+public class ScaleCodec implements JsonCodec<Scale> {
 
     /**
      * {@inheritDoc}
@@ -33,15 +33,15 @@ public class ScaleCodec implements JsonCodec<ScaleLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<ScaleLayer> targetClass() {
-        return ScaleLayer.class;
+    public Class<Scale> targetClass() {
+        return Scale.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(ScaleLayer scaleLayer, ObjectNode out) {
+    public void write(Scale scaleLayer, ObjectNode out) {
         ObjectNode config = MAPPER.createObjectNode();
 
         FeatureScaler scaler = scaleLayer.config().scaler();
@@ -70,7 +70,7 @@ public class ScaleCodec implements JsonCodec<ScaleLayer> {
      * {@inheritDoc}
      */
     @Override
-    public ScaleLayer parse(JsonNode in) {
+    public Scale parse(JsonNode in) {
         String scalerType = in.get("scaler").asText();
         JsonNode config = in.get("config");
 
@@ -80,7 +80,7 @@ public class ScaleCodec implements JsonCodec<ScaleLayer> {
         JsonNode enabled = in.get("enabled");
 
         if (enabled == null || enabled.isNull()) {
-            return new ScaleLayer(scaler);
+            return new Scale(scaler);
         }
 
         if (!enabled.isArray()) {
@@ -93,6 +93,6 @@ public class ScaleCodec implements JsonCodec<ScaleLayer> {
             enabledSet.add(enabled.get(i).asInt());
         }
 
-        return new ScaleLayer(scaler, enabledSet);
+        return new Scale(scaler, enabledSet);
     }
 }

@@ -13,8 +13,12 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Slices inputs along fixed ranges.
  * Use it to extract crops or time windows from tensors.
+ *
+ * <p>Accepts one or more inputs with one configured range per sample axis.
+ * With a leading batch dimension, the same slice is applied to every sample.
+ * Direct calls may also pass tensors with one range per tensor axis.
  */
-public class SliceLayer extends Layer {
+public class Slice extends Layer {
 
     /**
      * Holds the slice ranges per dimension.
@@ -26,14 +30,14 @@ public class SliceLayer extends Layer {
     /**
      * Create a layer with the given ranges.
      */
-    public SliceLayer(Range... ranges) {
+    public Slice(Range... ranges) {
         this(new Config(ranges));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public SliceLayer(Config config) {
+    public Slice(Config config) {
         this.config = config;
     }
 
@@ -95,7 +99,7 @@ public class SliceLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        return new SliceLayer(config);
+        return new Slice(config);
     }
 
     /**

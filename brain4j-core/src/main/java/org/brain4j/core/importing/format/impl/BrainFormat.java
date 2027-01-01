@@ -30,7 +30,7 @@ import org.brain4j.core.importing.SafeTensors;
 import org.brain4j.core.importing.format.BinaryFormat;
 import org.brain4j.core.importing.io.LayerIO;
 import org.brain4j.core.layer.Layer;
-import org.brain4j.core.layer.impl.transformer.PosEncodeLayer;
+import org.brain4j.core.layer.impl.transformer.PositionalEncoding;
 import org.brain4j.core.layer.impl.transformer.Transformer;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Sequential;
@@ -180,7 +180,7 @@ public class BrainFormat implements BinaryFormat<Sequential> {
             entry.getValue().parameters().forEach((name, tensor) -> result.put(prefix + name, tensor));
         }
 
-        if (layer instanceof PosEncodeLayer positions) {
+        if (layer instanceof PositionalEncoding positions) {
             result.put("positions", positions.table());
         }
 
@@ -201,7 +201,7 @@ public class BrainFormat implements BinaryFormat<Sequential> {
             saved.put(parts[2], param);
         }
 
-        if (layer instanceof PosEncodeLayer positions && saved.containsKey("positions")) {
+        if (layer instanceof PositionalEncoding positions && saved.containsKey("positions")) {
             positions.loadTable(saved.remove("positions"));
         }
 

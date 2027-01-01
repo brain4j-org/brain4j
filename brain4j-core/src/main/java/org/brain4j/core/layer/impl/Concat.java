@@ -12,8 +12,11 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Concatenates inputs along one dimension.
  * Use it to merge parallel branches before downstream layers.
+ *
+ * <p>Accepts one or more batched inputs of the same rank. Shapes must match
+ * on every axis other than the configured concatenation axis.
  */
-public class ConcatLayer extends Layer {
+public class Concat extends Layer {
 
     /**
      * Holds the concat dimension.
@@ -25,21 +28,21 @@ public class ConcatLayer extends Layer {
     /**
      * Create a layer concatenating on the last dimension.
      */
-    public ConcatLayer() {
+    public Concat() {
         this(new Config(-1));
     }
 
     /**
      * Create a layer concatenating on the given dimension.
      */
-    public ConcatLayer(int dimension) {
+    public Concat(int dimension) {
         this(new Config(dimension));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public ConcatLayer(Config config) {
+    public Concat(Config config) {
         this.config = config;
     }
 
@@ -67,7 +70,7 @@ public class ConcatLayer extends Layer {
         int runtimeRank = first.rank() + 1;
         int dimension = config.dimension < 0 ? config.dimension + runtimeRank : config.dimension;
         if (dimension < 0 || dimension >= runtimeRank) {
-            throw new IllegalArgumentException("ConcatLayer: dimension is out of bounds, got " + config.dimension);
+            throw new IllegalArgumentException("Concat: dimension is out of bounds, got " + config.dimension);
         }
         Shape result = first;
         for (int i = 1; i < inputShapes.size(); i++) {
@@ -75,7 +78,7 @@ public class ConcatLayer extends Layer {
             requireRank("input " + i + " shape (without batch)", next, first.rank(), first.rank());
             for (int axis = 0; axis < first.rank(); axis++) {
                 if (axis != dimension - 1 && first.dim(axis) != next.dim(axis)) {
-                    throw new IllegalArgumentException("ConcatLayer: input " + i + " differs on axis " + (axis + 1));
+                    throw new IllegalArgumentException("Concat: input " + i + " differs on axis " + (axis + 1));
                 }
             }
             if (dimension != 0) {
@@ -95,14 +98,14 @@ public class ConcatLayer extends Layer {
         requireRank("input 0", first, 1, Integer.MAX_VALUE);
         int dimension = config.dimension < 0 ? config.dimension + first.rank() : config.dimension;
         if (dimension < 0 || dimension >= first.rank()) {
-            throw new IllegalArgumentException("ConcatLayer: dimension is out of bounds, got " + config.dimension);
+            throw new IllegalArgumentException("Concat: dimension is out of bounds, got " + config.dimension);
         }
         for (int i = 1; i < inputs.length; i++) {
             Shape next = inputs[i].shape();
             requireRank("input " + i, next, first.rank(), first.rank());
             for (int axis = 0; axis < first.rank(); axis++) {
                 if (axis != dimension && first.dim(axis) != next.dim(axis)) {
-                    throw new IllegalArgumentException("ConcatLayer: input " + i + " differs on axis " + axis);
+                    throw new IllegalArgumentException("Concat: input " + i + " differs on axis " + axis);
                 }
             }
         }
@@ -114,7 +117,7 @@ public class ConcatLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        return new ConcatLayer(config);
+        return new Concat(config);
     }
 
     /**

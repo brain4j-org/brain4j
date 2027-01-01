@@ -5,14 +5,14 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.utility.SliceLayer;
+import org.brain4j.core.layer.impl.utility.Slice;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.commons.Range;
 
 /**
- * Codec for {@link SliceLayer}.
+ * Codec for {@link Slice}.
  */
-public class SliceCodec implements JsonCodec<SliceLayer> {
+public class SliceCodec implements JsonCodec<Slice> {
 
     /**
      * {@inheritDoc}
@@ -26,15 +26,15 @@ public class SliceCodec implements JsonCodec<SliceLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<SliceLayer> targetClass() {
-        return SliceLayer.class;
+    public Class<Slice> targetClass() {
+        return Slice.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(SliceLayer layer, ObjectNode out) {
+    public void write(Slice layer, ObjectNode out) {
         ArrayNode shape = out.putArray("ranges");
 
         for (Range range : layer.ranges()) {
@@ -50,7 +50,7 @@ public class SliceCodec implements JsonCodec<SliceLayer> {
      * {@inheritDoc}
      */
     @Override
-    public SliceLayer parse(JsonNode in) {
+    public Slice parse(JsonNode in) {
         JsonNode jsonRanges = in.get("ranges");
 
         if (jsonRanges == null || !jsonRanges.isArray()) {
@@ -67,6 +67,6 @@ public class SliceCodec implements JsonCodec<SliceLayer> {
             ranges[i] = new Range(start, end, step);
         }
 
-        return new SliceLayer(ranges);
+        return new Slice(ranges);
     }
 }

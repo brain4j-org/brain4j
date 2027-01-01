@@ -8,7 +8,6 @@ import org.brain4j.core.layer.Layer;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.activation.Activation;
 import org.brain4j.math.activation.Activations;
-import org.brain4j.math.commons.Commons;
 import org.brain4j.math.commons.Range;
 import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.gpu.device.DeviceUtils;
@@ -18,8 +17,10 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Runs an LSTM over time steps with gated memory.
  * Use it for sequence modeling when long-range context matters.
+ *
+ * <p>Accepts one input of shape {@code [batch, timesteps, features]}.
  */
-public class LSTMLayer extends Layer {
+public class LSTM extends Layer {
 
     /**
      * Configures the recurrent state and sequence output.
@@ -34,14 +35,14 @@ public class LSTMLayer extends Layer {
     /**
      * Create a layer with the given hidden size and output mode.
      */
-    public LSTMLayer(int hiddenDimension, boolean returnSequences) {
+    public LSTM(int hiddenDimension, boolean returnSequences) {
         this(new Config(hiddenDimension, returnSequences));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public LSTMLayer(Config config) {
+    public LSTM(Config config) {
         this.config = config;
     }
 
@@ -93,17 +94,9 @@ public class LSTMLayer extends Layer {
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 1);
-        requireRank("input shape (without batch)", inputShapes.getFirst(), 2, 2);
-
-        if (inputShapes.size() != 1) {
-            throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
-        }
 
         Shape inputShape = inputShapes.getFirst();
-
-        if (inputShape.rank() != 2) {
-            throw Commons.illegalArgument("LSTM requires tensors with rank 2 but %s were given!", inputShape.rank());
-        }
+        requireRank("input shape (without batch)", inputShape, 2, 2);
 
         if (!config.returnSequences) {
             return List.of(Shape.of(config.hiddenDimension));
@@ -176,7 +169,7 @@ public class LSTMLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        LSTMLayer copy = new LSTMLayer(config);
+        LSTM copy = new LSTM(config);
         copyParameters(copy);
 
         return copy;

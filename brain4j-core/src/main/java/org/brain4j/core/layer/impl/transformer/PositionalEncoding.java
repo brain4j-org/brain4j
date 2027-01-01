@@ -18,8 +18,11 @@ import org.brain4j.math.tensor.impl.GpuTensor;
 /**
  * Adds sinusoidal positional encodings to embeddings.
  * Use it after embeddings to inject sequence order.
+ *
+ * <p>Accepts one input of shape {@code [batch, sequence, embedding]}. The
+ * embedding width must match the configured dimension.
  */
-public class PosEncodeLayer extends Layer {
+public class PositionalEncoding extends Layer {
 
     /**
      * Holds max length and embedding width.
@@ -32,14 +35,14 @@ public class PosEncodeLayer extends Layer {
     /**
      * Create a layer with the given config.
      */
-    public PosEncodeLayer(Config config) {
+    public PositionalEncoding(Config config) {
         this.config = config;
     }
 
     /**
      * Create a layer with the given length and width.
      */
-    public PosEncodeLayer(int length, int dimension) {
+    public PositionalEncoding(int length, int dimension) {
         this(new Config(length, dimension));
     }
 
@@ -48,7 +51,7 @@ public class PosEncodeLayer extends Layer {
      *
      * @param weights the table with shape [length, dimension]
      */
-    public PosEncodeLayer(int length, int dimension, Tensor weights) {
+    public PositionalEncoding(int length, int dimension, Tensor weights) {
         this(length, dimension);
         loadTable(weights);
     }
@@ -171,7 +174,7 @@ public class PosEncodeLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        PosEncodeLayer copy = new PosEncodeLayer(config);
+        PositionalEncoding copy = new PositionalEncoding(config);
         copyParameters(copy);
         embeddings.forEach((index, row) -> copy.embeddings.put(index, row.copy()));
 

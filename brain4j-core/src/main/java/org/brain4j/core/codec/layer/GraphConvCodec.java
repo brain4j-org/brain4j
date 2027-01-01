@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.GraphConvLayer;
+import org.brain4j.core.layer.impl.GraphConv;
 
 /**
- * Codec for {@link GraphConvLayer}.
+ * Codec for {@link GraphConv}.
  */
-public class GraphConvCodec implements JsonCodec<GraphConvLayer> {
+public class GraphConvCodec implements JsonCodec<GraphConv> {
 
     /**
      * {@inheritDoc}
@@ -23,15 +23,15 @@ public class GraphConvCodec implements JsonCodec<GraphConvLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<GraphConvLayer> targetClass() {
-        return GraphConvLayer.class;
+    public Class<GraphConv> targetClass() {
+        return GraphConv.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(GraphConvLayer layer, ObjectNode out) {
+    public void write(GraphConv layer, ObjectNode out) {
         out.put("dimension", layer.config().outDimension());
     }
 
@@ -39,7 +39,7 @@ public class GraphConvCodec implements JsonCodec<GraphConvLayer> {
      * {@inheritDoc}
      */
     @Override
-    public GraphConvLayer parse(JsonNode in) {
-        return new GraphConvLayer(in.get("dimension").asInt());
+    public GraphConv parse(JsonNode in) {
+        return new GraphConv(in.get("dimension").asInt());
     }
 }

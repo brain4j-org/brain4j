@@ -15,6 +15,9 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Computes scaled dot-product attention over multiple heads.
  * Use it in encoders where every position may attend to all others.
+ *
+ * <p>Accepts one input of shape {@code [batch, sequence, embedding]} with
+ * the configured embedding width.
  */
 public class MultiHeadAttention extends Layer {
 

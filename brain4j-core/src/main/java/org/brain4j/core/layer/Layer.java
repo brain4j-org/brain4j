@@ -27,6 +27,9 @@ import org.brain4j.math.weightsinit.WeightInit;
 /**
  * Parametric transformation applied to input tensors.
  * Use it as the building block for sequential and graph models.
+ *
+ * <p>Layer input shapes in a model describe individual samples. The tensors
+ * passed to a model for execution include the leading batch axis.
  */
 public abstract class Layer implements Copyable<Layer>, ModelBlock {
 

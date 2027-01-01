@@ -3,8 +3,8 @@ package org.brain4j.core;
 import java.util.List;
 
 import org.brain4j.core.layer.Node;
-import org.brain4j.core.layer.impl.GraphConvLayer;
-import org.brain4j.core.layer.impl.utility.SelectLayer;
+import org.brain4j.core.layer.impl.GraphConv;
+import org.brain4j.core.layer.impl.utility.Select;
 import org.brain4j.core.model.impl.Graph;
 import org.brain4j.core.training.Trainer;
 import org.brain4j.core.training.TrainingConfig;
@@ -27,8 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GraphConvLayerTest {
-    private static GraphConvLayer layer() {
-        GraphConvLayer layer = new GraphConvLayer(1);
+    private static GraphConv layer() {
+        GraphConv layer = new GraphConv(1);
         layer.build(List.of(Shape.of(2, 1), Shape.of(2, 2)));
         layer.param("weights").set(1, 0, 0);
         layer.param("bias").set(0, 0);
@@ -45,7 +45,7 @@ class GraphConvLayerTest {
 
     @Test
     void returnsNormalizedFeaturesAndCorrectShapes() {
-        GraphConvLayer layer = layer();
+        GraphConv layer = layer();
         var shapes = layer.inferOutputShapes(List.of(Shape.of(2, 1), Shape.of(2, 2)));
         assertArrayEquals(new int[] {2, 1}, shapes.get(0).dims());
         assertArrayEquals(new int[] {2, 2}, shapes.get(1).dims());
@@ -62,7 +62,7 @@ class GraphConvLayerTest {
         float[] expected = layer().forward(null, features(),
             adjacency(new float[] {0.2f, 0.3f, 0.6f, 0.1f}))[0].data();
         assertArrayEquals(expected, actual, 1e-5f);
-        assertArrayEquals(new int[] {2, 5}, new GraphConvLayer(5).inferOutputShapes(
+        assertArrayEquals(new int[] {2, 5}, new GraphConv(5).inferOutputShapes(
             List.of(Shape.of(2, 1), Shape.of(2, 2))).getFirst().dims());
     }
 
@@ -75,7 +75,7 @@ class GraphConvLayerTest {
     @Test
     void adjacencyGradientMatchesFiniteDifferences() {
         float[] values = {0.2f, 0.6f, 0.3f, 0.1f};
-        GraphConvLayer layer = layer();
+        GraphConv layer = layer();
         Tensor adj = adjacency(values.clone()).withGrad();
         Tensor output = layer.forward(null, features(), adj)[0];
         output.backward(Tensors.create(new int[] {1, 2, 1}, 0.7f, -0.4f));
@@ -101,7 +101,7 @@ class GraphConvLayerTest {
 
     @Test
     void parameterGradientsDoNotRequireInputGradients() {
-        GraphConvLayer layer = layer();
+        GraphConv layer = layer();
         layer.initAutoGrad();
         Tensor output = layer.forward(null, features(), adjacency(new float[] {0, 1, 1, 0}))[0];
         output.backward(Tensors.ones(1, 2, 1));
@@ -110,7 +110,7 @@ class GraphConvLayerTest {
     }
     @Test
     void learnsNodeRegressionAndProducesFiniteGradients() {
-        GraphConvLayer layer = layer();
+        GraphConv layer = layer();
         layer.param("weights").set(0, 0, 0);
         layer.param("bias").set(0, 0);
         layer.initAutoGrad();
@@ -159,7 +159,7 @@ class GraphConvLayerTest {
 
     @Test
     void featureGradientMatchesFiniteDifferences() {
-        GraphConvLayer layer = layer();
+        GraphConv layer = layer();
         Tensor input = features().withGrad();
         Tensor adj = adjacency(new float[] {0.2f, 0.6f, 0.3f, 0.1f});
         Tensor output = layer.forward(null, input, adj)[0];
@@ -192,9 +192,9 @@ class GraphConvLayerTest {
     void trainerReducesLossForGraphModel() {
         Node features = Node.input(Shape.of(2, 1));
         Node adjacency = Node.input(Shape.of(2, 2));
-        GraphConvLayer layer = new GraphConvLayer(1);
+        GraphConv layer = new GraphConv(1);
         Node convolution = layer.apply(features, adjacency);
-        Graph graph = Graph.of(new SelectLayer(0).apply(convolution));
+        Graph graph = Graph.of(new Select(0).apply(convolution));
 
         layer.param("weights").set(0, 0, 0);
         layer.param("bias").set(0, 0);

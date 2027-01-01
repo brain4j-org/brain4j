@@ -15,8 +15,12 @@ import org.brain4j.math.tensor.impl.GpuTensor;
 /**
  * Projects node features after adding self-loops and applying symmetric degree normalization.
  * Returns the projected features followed by the unchanged adjacency tensor.
+ *
+ * <p>Accepts two inputs in order: node features of shape
+ * {@code [batch, nodes, features]} and square adjacency matrices of shape
+ * {@code [batch, nodes, nodes]} with the same batch size and node count.
  */
-public class GraphConvLayer extends Layer {
+public class GraphConv extends Layer {
 
     /**
      * Holds the output feature count and activation function.
@@ -33,7 +37,7 @@ public class GraphConvLayer extends Layer {
      *
      * @param outDimension number of output features per node
      */
-    public GraphConvLayer(int outDimension) {
+    public GraphConv(int outDimension) {
         this(new Config(outDimension, new Linear()));
     }
 
@@ -43,14 +47,14 @@ public class GraphConvLayer extends Layer {
      * @param outDimension number of output features per node
      * @param activation activation applied to the projected features
      */
-    public GraphConvLayer(int outDimension, Activation activation) {
+    public GraphConv(int outDimension, Activation activation) {
         this(new Config(outDimension, activation));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public GraphConvLayer(Config config) {
+    public GraphConv(Config config) {
         super(config.activation);
         this.config = config;
     }
@@ -92,7 +96,7 @@ public class GraphConvLayer extends Layer {
 
         if (adjacency.dim(0) != adjacency.dim(1)
             || features.dim(0) != adjacency.dim(0)) {
-            throw new IllegalArgumentException("GraphConvLayer: adjacency must be square and match the number of nodes");
+            throw new IllegalArgumentException("GraphConv: adjacency must be square and match the number of nodes");
         }
 
         return List.of(Shape.of(features.dim(0), config.outDimension), adjacency);
@@ -114,7 +118,7 @@ public class GraphConvLayer extends Layer {
         if (features.shapeAt(0) != adjacency.shapeAt(0)
             || features.shapeAt(1) != adjacency.shapeAt(1)
             || adjacency.shapeAt(1) != adjacency.shapeAt(2)) {
-            throw new IllegalArgumentException("GraphConvLayer: adjacency must match the feature batch and nodes and be square");
+            throw new IllegalArgumentException("GraphConv: adjacency must match the feature batch and nodes and be square");
         }
 
         Tensor identity = Tensors.eye(adjacency.shapeAt(1));
@@ -129,7 +133,7 @@ public class GraphConvLayer extends Layer {
 
         for (float degree : degrees.data()) {
             if (!Float.isFinite(degree) || degree <= 0) {
-                throw new IllegalArgumentException("GraphConvLayer: node degrees after self-loops must be finite and positive");
+                throw new IllegalArgumentException("GraphConv: node degrees after self-loops must be finite and positive");
             }
         }
 
@@ -159,7 +163,7 @@ public class GraphConvLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        GraphConvLayer copy = new GraphConvLayer(config.outDimension, activation);
+        GraphConv copy = new GraphConv(config.outDimension, activation);
         copyParameters(copy);
         return copy;
     }

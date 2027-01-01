@@ -5,14 +5,14 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.ReshapeLayer;
+import org.brain4j.core.layer.impl.Reshape;
 import org.brain4j.math.commons.Commons;
 import org.brain4j.math.tensor.Shape;
 
 /**
- * Codec for {@link ReshapeLayer}.
+ * Codec for {@link Reshape}.
  */
-public class ReshapeCodec implements JsonCodec<ReshapeLayer> {
+public class ReshapeCodec implements JsonCodec<Reshape> {
 
     /**
      * {@inheritDoc}
@@ -26,15 +26,15 @@ public class ReshapeCodec implements JsonCodec<ReshapeLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<ReshapeLayer> targetClass() {
-        return ReshapeLayer.class;
+    public Class<Reshape> targetClass() {
+        return Reshape.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(ReshapeLayer reshapeLayer, ObjectNode out) {
+    public void write(Reshape reshapeLayer, ObjectNode out) {
         ArrayNode shape = out.putArray("shape");
 
         for (int dim : reshapeLayer.config().shape().dims()) {
@@ -46,7 +46,7 @@ public class ReshapeCodec implements JsonCodec<ReshapeLayer> {
      * {@inheritDoc}
      */
     @Override
-    public ReshapeLayer parse(JsonNode in) {
+    public Reshape parse(JsonNode in) {
         JsonNode shape = in.get("shape");
 
         if (shape == null || !shape.isArray()) {
@@ -65,6 +65,6 @@ public class ReshapeCodec implements JsonCodec<ReshapeLayer> {
             dims[i] = dim.intValue();
         }
 
-        return new ReshapeLayer(Shape.of(dims));
+        return new Reshape(Shape.of(dims));
     }
 }

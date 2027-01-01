@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.DropoutLayer;
+import org.brain4j.core.layer.impl.Dropout;
 
 /**
- * Codec for {@link DropoutLayer}.
+ * Codec for {@link Dropout}.
  */
-public class DropoutCodec implements JsonCodec<DropoutLayer> {
+public class DropoutCodec implements JsonCodec<Dropout> {
 
     /**
      * {@inheritDoc}
@@ -23,15 +23,15 @@ public class DropoutCodec implements JsonCodec<DropoutLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<DropoutLayer> targetClass() {
-        return DropoutLayer.class;
+    public Class<Dropout> targetClass() {
+        return Dropout.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(DropoutLayer dropoutLayer, ObjectNode out) {
+    public void write(Dropout dropoutLayer, ObjectNode out) {
         out.put("rate", dropoutLayer.config().dropoutRate());
     }
 
@@ -39,8 +39,8 @@ public class DropoutCodec implements JsonCodec<DropoutLayer> {
      * {@inheritDoc}
      */
     @Override
-    public DropoutLayer parse(JsonNode in) {
+    public Dropout parse(JsonNode in) {
         double rate = in.get("rate").asDouble();
-        return new DropoutLayer(rate);
+        return new Dropout(rate);
     }
 }

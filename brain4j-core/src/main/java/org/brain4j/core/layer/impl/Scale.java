@@ -14,8 +14,11 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Applies feature scaling without changing shapes.
  * Use it to normalize inputs before training or inference.
+ *
+ * <p>Accepts one or more inputs with shape {@code [batch, ...]}. Each input
+ * keeps its shape.
  */
-public class ScaleLayer extends Layer {
+public class Scale extends Layer {
 
     /**
      * Holds the scaler and the enabled input indexes.
@@ -27,7 +30,7 @@ public class ScaleLayer extends Layer {
     /**
      * Create a layer scaling all inputs.
      */
-    public ScaleLayer(FeatureScaler scaler) {
+    public Scale(FeatureScaler scaler) {
         this(new Config(scaler, null));
     }
 
@@ -36,14 +39,14 @@ public class ScaleLayer extends Layer {
      *
      * @param enabledInputs the input indexes to scale, {@code null} scales all
      */
-    public ScaleLayer(FeatureScaler scaler, Set<Integer> enabledInputs) {
+    public Scale(FeatureScaler scaler, Set<Integer> enabledInputs) {
         this(new Config(scaler, enabledInputs));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public ScaleLayer(Config config) {
+    public Scale(Config config) {
         this.config = config;
     }
 
@@ -110,7 +113,7 @@ public class ScaleLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        return new ScaleLayer(config);
+        return new Scale(config);
     }
 
     /**

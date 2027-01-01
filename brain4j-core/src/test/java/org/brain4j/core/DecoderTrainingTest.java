@@ -5,8 +5,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import org.brain4j.core.layer.impl.DenseLayer;
-import org.brain4j.core.layer.impl.transformer.EmbeddingLayer;
+import org.brain4j.core.layer.impl.Dense;
+import org.brain4j.core.layer.impl.transformer.Embedding;
 import org.brain4j.core.layer.impl.transformer.Transformer;
 import org.brain4j.core.model.Model;
 import org.brain4j.core.model.ModelLayout;
@@ -29,9 +29,9 @@ class DecoderTrainingTest {
     @Test
     void crossEntropyUpdatesTokenEmbeddings() {
         Model model = ModelLayout.of(Shape.of(3),
-            new EmbeddingLayer(4, 8),
+            new Embedding(4, 8),
             new Transformer.Decoder(8, 2, 0.0),
-            new DenseLayer(4, new Softmax())
+            new Dense(4, new Softmax())
         ).compile(42);
 
         Tensor weights = model.layers().getFirst().param("weights");

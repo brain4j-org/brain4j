@@ -1,6 +1,6 @@
 package org.brain4j.examples.mnist;
 
-import org.brain4j.core.layer.impl.DenseLayer;
+import org.brain4j.core.layer.impl.Dense;
 import org.brain4j.core.model.ModelLayout;
 import org.brain4j.core.model.impl.Sequential;
 import org.brain4j.core.training.Trainer;
@@ -47,9 +47,9 @@ public class TestMNIST {
         }
 
         ModelLayout layout = ModelLayout.stack(Shape.of(28 * 28))
-            .add(new DenseLayer(128, new ReLU()))
-            .add(new DenseLayer(64, new ReLU()))
-            .add(new DenseLayer(10, new Softmax()))
+            .add(new Dense(128, new ReLU()))
+            .add(new Dense(64, new ReLU()))
+            .add(new Dense(10, new Softmax()))
             .build();
 
         Sequential model = layout.compile(42);

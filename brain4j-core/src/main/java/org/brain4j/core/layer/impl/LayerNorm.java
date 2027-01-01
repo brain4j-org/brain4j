@@ -5,7 +5,6 @@ import java.util.random.RandomGenerator;
 
 import org.brain4j.core.layer.Layer;
 import org.brain4j.math.Tensors;
-import org.brain4j.math.commons.Commons;
 import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
@@ -13,8 +12,11 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Normalizes inputs with learnable scale and shift.
  * Use it to stabilize training in deep or transformer stacks.
+ *
+ * <p>Accepts one input of shape {@code [batch, ..., features]}.
+ * Normalization is applied over the last axis.
  */
-public class NormLayer extends Layer {
+public class LayerNorm extends Layer {
 
     /**
      * Holds the numerical stability term.
@@ -26,21 +28,21 @@ public class NormLayer extends Layer {
     /**
      * Create a layer with default epsilon.
      */
-    public NormLayer() {
+    public LayerNorm() {
         this(new Config(1e-5));
     }
 
     /**
      * Create a layer with the given epsilon.
      */
-    public NormLayer(double epsilon) {
+    public LayerNorm(double epsilon) {
         this(new Config(epsilon));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public NormLayer(Config config) {
+    public LayerNorm(Config config) {
         this.config = config;
     }
 
@@ -72,9 +74,6 @@ public class NormLayer extends Layer {
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 1);
         requireRank("input shape (without batch)", inputShapes.getFirst(), 1, Integer.MAX_VALUE);
-        if (inputShapes.size() != 1) {
-            throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
-        }
 
         return List.of(inputShapes.getFirst());
     }
@@ -101,7 +100,7 @@ public class NormLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        NormLayer copy = new NormLayer(config);
+        LayerNorm copy = new LayerNorm(config);
         copyParameters(copy);
 
         return copy;

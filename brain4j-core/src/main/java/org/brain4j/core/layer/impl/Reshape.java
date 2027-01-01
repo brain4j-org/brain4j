@@ -12,8 +12,11 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Reshapes inputs to a fixed shape while preserving batch size.
  * Use it to adapt tensor layouts between layers.
+ *
+ * <p>Accepts one input with a leading batch axis. Each sample must have the
+ * same number of elements as the configured target shape.
  */
-public class ReshapeLayer extends Layer {
+public class Reshape extends Layer {
 
     /**
      * Holds the target shape without batch dim.
@@ -25,14 +28,14 @@ public class ReshapeLayer extends Layer {
     /**
      * Create a layer with the given target shape.
      */
-    public ReshapeLayer(Shape shape) {
+    public Reshape(Shape shape) {
         this(new Config(shape));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public ReshapeLayer(Config config) {
+    public Reshape(Config config) {
         this.config = config;
     }
 
@@ -56,9 +59,6 @@ public class ReshapeLayer extends Layer {
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 1);
-        if (inputShapes.size() != 1) {
-            throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
-        }
 
         Shape inputShape = inputShapes.getFirst();
 
@@ -86,7 +86,7 @@ public class ReshapeLayer extends Layer {
             sampleSize *= input.shapeAt(axis);
         }
         if (sampleSize != config.shape.size()) {
-            throw Commons.illegalArgument("ReshapeLayer: input sample size (%s) does not match target size (%s)",
+            throw Commons.illegalArgument("Reshape: input sample size (%s) does not match target size (%s)",
                 sampleSize, config.shape.size());
         }
 
@@ -104,7 +104,7 @@ public class ReshapeLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        return new ReshapeLayer(config.shape);
+        return new Reshape(config.shape);
     }
 
     /**

@@ -15,8 +15,11 @@ import org.brain4j.math.weightsinit.impl.UniformXavierInit;
 /**
  * Maps token ids to dense embeddings.
  * Use it as the first block of transformer models.
+ *
+ * <p>Accepts one token-ID tensor of shape {@code [batch, sequence]}. Each ID
+ * indexes a row of the embedding table.
  */
-public class EmbeddingLayer extends Layer {
+public class Embedding extends Layer {
 
     /**
      * Holds vocabulary size and embedding width.
@@ -28,14 +31,14 @@ public class EmbeddingLayer extends Layer {
     /**
      * Create a layer with the given vocabulary and width.
      */
-    public EmbeddingLayer(int vocabSize, int embeddingDim) {
+    public Embedding(int vocabSize, int embeddingDim) {
         this(new Config(vocabSize, embeddingDim));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public EmbeddingLayer(Config config) {
+    public Embedding(Config config) {
         this.config = config;
         this.weightInit = new UniformXavierInit();
     }
@@ -97,7 +100,7 @@ public class EmbeddingLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        EmbeddingLayer copy = new EmbeddingLayer(config);
+        Embedding copy = new Embedding(config);
         copyParameters(copy);
 
         return copy;

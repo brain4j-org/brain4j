@@ -7,7 +7,6 @@ import org.brain4j.core.layer.Layer;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.activation.Activation;
 import org.brain4j.math.activation.impl.Linear;
-import org.brain4j.math.commons.Commons;
 import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.tensor.Shape;
 import org.brain4j.math.tensor.Tensor;
@@ -15,8 +14,11 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Applies an affine projection with bias and activation.
  * Use it as the standard fully connected block in MLPs and heads.
+ *
+ * <p>Accepts one input of shape {@code [batch, ..., features]}. The optional
+ * intermediate axes are preserved and the projection acts on the last axis.
  */
-public class DenseLayer extends Layer {
+public class Dense extends Layer {
 
     /**
      * Configures the dense projection.
@@ -31,21 +33,21 @@ public class DenseLayer extends Layer {
     /**
      * Create a layer with linear activation.
      */
-    public DenseLayer(int outDimension) {
+    public Dense(int outDimension) {
         this(new Config(outDimension, new Linear()));
     }
 
     /**
      * Create a layer with the given activation.
      */
-    public DenseLayer(int outDimension, Activation activation) {
+    public Dense(int outDimension, Activation activation) {
         this(new Config(outDimension, activation));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public DenseLayer(Config config) {
+    public Dense(Config config) {
         super(config.activation);
         this.config = config;
     }
@@ -78,13 +80,10 @@ public class DenseLayer extends Layer {
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 1);
-        requireRank("input shape (without batch)", inputShapes.getFirst(), 1, Integer.MAX_VALUE);
-
-        if (inputShapes.size() != 1) {
-            throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
-        }
 
         Shape inputShape = inputShapes.getFirst();
+        requireRank("input shape (without batch)", inputShape, 1, Integer.MAX_VALUE);
+
         int[] outShape = inputShape.dims().clone();
         outShape[outShape.length - 1] = config.outDimension;
 
@@ -97,12 +96,9 @@ public class DenseLayer extends Layer {
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
         requireInputCount(inputs.length, 1, 1);
-        requireRank("input", inputs[0].shape(), 2, Integer.MAX_VALUE);
-        Tensor input = inputs[0];
 
-        if (input.rank() < 2) {
-            throw Commons.illegalArgument("Dense requires tensors to be rank 2 or higher");
-        }
+        Tensor input = inputs[0];
+        requireRank("input", input.shape(), 2, Integer.MAX_VALUE);
 
         Tensor projection = input.linear(param("weights"), param("bias"));
 
@@ -117,8 +113,8 @@ public class DenseLayer extends Layer {
      * {@inheritDoc}
      */
     @Override
-    public DenseLayer copy() {
-        DenseLayer copy = new DenseLayer(config);
+    public Dense copy() {
+        Dense copy = new Dense(config);
         copyParameters(copy);
 
         return copy;

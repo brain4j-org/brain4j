@@ -488,6 +488,9 @@ public class OnnxFormat implements BinaryFormat<Graph> {
     /**
      * Wraps a single ONNX operation as a graph layer.
      * Use it to import ONNX nodes that have no direct layer mapping.
+     *
+     * <p>Accepts one tensor for each input that is supplied by the graph.
+     * Input shapes follow the wrapped operation's requirements.
      */
     public static class OnnxOperationLayer extends Layer {
 

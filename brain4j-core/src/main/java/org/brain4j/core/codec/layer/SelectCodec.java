@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.brain4j.core.codec.JsonCodec;
-import org.brain4j.core.layer.impl.utility.SelectLayer;
+import org.brain4j.core.layer.impl.utility.Select;
 
 /**
- * Codec for {@link SelectLayer}.
+ * Codec for {@link Select}.
  */
-public class SelectCodec implements JsonCodec<SelectLayer> {
+public class SelectCodec implements JsonCodec<Select> {
 
     /**
      * {@inheritDoc}
@@ -23,15 +23,15 @@ public class SelectCodec implements JsonCodec<SelectLayer> {
      * {@inheritDoc}
      */
     @Override
-    public Class<SelectLayer> targetClass() {
-        return SelectLayer.class;
+    public Class<Select> targetClass() {
+        return Select.class;
     }
 
     /**
      * {@inheritDoc}
      */
     @Override
-    public void write(SelectLayer layer, ObjectNode out) {
+    public void write(Select layer, ObjectNode out) {
         out.put("index", layer.config().index());
     }
 
@@ -39,8 +39,8 @@ public class SelectCodec implements JsonCodec<SelectLayer> {
      * {@inheritDoc}
      */
     @Override
-    public SelectLayer parse(JsonNode in) {
+    public Select parse(JsonNode in) {
         int idx = in.get("index").asInt();
-        return new SelectLayer(idx);
+        return new Select(idx);
     }
 }

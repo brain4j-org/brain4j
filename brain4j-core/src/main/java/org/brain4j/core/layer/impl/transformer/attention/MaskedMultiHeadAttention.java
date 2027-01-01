@@ -10,6 +10,9 @@ import org.brain4j.math.tensor.impl.GpuTensor;
 /**
  * Applies causal multi-head attention with key-value caching.
  * Use it in decoders for autoregressive generation.
+ *
+ * <p>Accepts one input of shape {@code [batch, sequence, embedding]} with
+ * the configured embedding width.
  */
 public class MaskedMultiHeadAttention extends MultiHeadAttention {
 

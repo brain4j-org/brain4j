@@ -14,8 +14,11 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Randomly zeroes inputs during training with inverted scaling.
  * Use it between dense layers to reduce overfitting.
+ *
+ * <p>Accepts one or more inputs with shape {@code [batch, ...]}. Each input
+ * keeps its shape.
  */
-public class DropoutLayer extends Layer {
+public class Dropout extends Layer {
 
     /**
      * Holds the dropout probability.
@@ -30,14 +33,14 @@ public class DropoutLayer extends Layer {
      *
      * @param dropoutRate the drop probability in [0, 1)
      */
-    public DropoutLayer(double dropoutRate) {
+    public Dropout(double dropoutRate) {
         this(new Config(dropoutRate));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public DropoutLayer(Config config) {
+    public Dropout(Config config) {
         if (config.dropoutRate < 0 || config.dropoutRate >= 1) {
             throw Commons.illegalArgument("Dropout must be greater or equal to 0 and less than 1!");
         }
@@ -107,8 +110,8 @@ public class DropoutLayer extends Layer {
      * {@inheritDoc}
      */
     @Override
-    public DropoutLayer copy() {
-        return new DropoutLayer(config);
+    public Dropout copy() {
+        return new Dropout(config);
     }
 
     /**

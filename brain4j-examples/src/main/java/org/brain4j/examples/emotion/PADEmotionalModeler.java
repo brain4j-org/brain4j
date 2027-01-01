@@ -1,6 +1,6 @@
 package org.brain4j.examples.emotion;
 
-import org.brain4j.core.layer.impl.DenseLayer;
+import org.brain4j.core.layer.impl.Dense;
 import org.brain4j.math.loss.impl.MeanSquaredError;
 import org.brain4j.core.model.Model;
 import org.brain4j.core.model.ModelLayout;
@@ -61,9 +61,9 @@ public class PADEmotionalModeler {
         int outputSize = 3; // for P, A, D
 
         ModelLayout layout = ModelLayout.of(Shape.of(inputSize),
-            new DenseLayer(64, Activations.RELU.function()),
-            new DenseLayer(32, Activations.RELU.function()),
-            new DenseLayer(outputSize, Activations.TANH.function())
+            new Dense(64, Activations.RELU.function()),
+            new Dense(32, Activations.RELU.function()),
+            new Dense(outputSize, Activations.TANH.function())
         );
 
         Model model = layout.compile();

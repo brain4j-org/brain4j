@@ -12,8 +12,10 @@ import org.brain4j.math.tensor.Tensor;
 /**
  * Downsamples spatial inputs with max pooling.
  * Use it after convolutions to reduce size while keeping strong activations.
+ *
+ * <p>Accepts one input of shape {@code [batch, channels, height, width]}.
  */
-public class MaxPoolLayer extends Layer {
+public class MaxPool2D extends Layer {
 
     /**
      * Holds stride and pooling window size.
@@ -25,14 +27,14 @@ public class MaxPoolLayer extends Layer {
     /**
      * Create a layer with the given stride and window.
      */
-    public MaxPoolLayer(int stride, int windowHeight, int windowWidth) {
+    public MaxPool2D(int stride, int windowHeight, int windowWidth) {
         this(new Config(stride, windowHeight, windowWidth));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public MaxPoolLayer(Config config) {
+    public MaxPool2D(Config config) {
         this.config = config;
     }
 
@@ -56,16 +58,9 @@ public class MaxPoolLayer extends Layer {
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 1);
-        requireRank("input shape (without batch)", inputShapes.getFirst(), 3, 3);
-        if (inputShapes.size() != 1) {
-            throw Commons.illegalArgument("Layer requires 1 input but %s were given!", inputShapes.size());
-        }
 
         Shape input = inputShapes.getFirst();
-
-        if (input.rank() != 3) {
-            throw Commons.illegalArgument("MaxPool requires tensors with rank 3 but %s were given!", input.rank());
-        }
+        requireRank("input shape (without batch)", input, 3, 3);
 
         int channels = input.dim(0);
         int height = input.dim(1);
@@ -96,7 +91,7 @@ public class MaxPoolLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        return new MaxPoolLayer(config);
+        return new MaxPool2D(config);
     }
 
     /**

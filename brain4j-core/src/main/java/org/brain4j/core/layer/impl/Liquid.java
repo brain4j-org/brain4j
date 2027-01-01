@@ -1,7 +1,6 @@
 package org.brain4j.core.layer.impl;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.random.RandomGenerator;
 
@@ -9,7 +8,6 @@ import org.brain4j.core.layer.Layer;
 import org.brain4j.math.Tensors;
 import org.brain4j.math.activation.Activation;
 import org.brain4j.math.activation.Activations;
-import org.brain4j.math.commons.Commons;
 import org.brain4j.math.commons.Range;
 import org.brain4j.math.data.StatesCache;
 import org.brain4j.math.tensor.Shape;
@@ -19,8 +17,11 @@ import org.brain4j.math.tensor.impl.GpuTensor;
 /**
  * Integrates a liquid time-constant recurrent state over time steps.
  * Use it for irregularly sampled sequences where adaptive dynamics help.
+ *
+ * <p>Accepts a signal tensor of shape {@code [batch, timesteps, features]} and
+ * an optional time-delta tensor of shape {@code [batch, timesteps]}.
  */
-public class LiquidLayer extends Layer {
+public class Liquid extends Layer {
 
     /**
      * Configures the recurrent state and its integration over time.
@@ -37,28 +38,28 @@ public class LiquidLayer extends Layer {
     /**
      * Create a layer with default solver settings.
      */
-    public LiquidLayer(int hiddenDimension) {
+    public Liquid(int hiddenDimension) {
         this(hiddenDimension, 6, 0.5, true);
     }
 
     /**
      * Create a layer with the given solver steps and output mode.
      */
-    public LiquidLayer(int hiddenDimension, int solverSteps, boolean returnSequences) {
+    public Liquid(int hiddenDimension, int solverSteps, boolean returnSequences) {
         this(hiddenDimension, solverSteps, 0.5, returnSequences);
     }
 
     /**
      * Create a layer with the given solver steps, time floor and output mode.
      */
-    public LiquidLayer(int hiddenDimension, int solverSteps, double tauMin, boolean returnSequences) {
+    public Liquid(int hiddenDimension, int solverSteps, double tauMin, boolean returnSequences) {
         this(new Config(hiddenDimension, solverSteps, tauMin, returnSequences));
     }
 
     /**
      * Create a layer with the given config.
      */
-    public LiquidLayer(Config config) {
+    public Liquid(Config config) {
         this.config = config;
     }
 
@@ -97,24 +98,20 @@ public class LiquidLayer extends Layer {
     @Override
     public List<Shape> inferOutputShapes(List<Shape> inputShapes) {
         requireInputCount(inputShapes.size(), 1, 2);
-        requireRank("signal shape (without batch)", inputShapes.getFirst(), 2, 2);
+
+        Shape signal = inputShapes.getFirst();
+        requireRank("signal shape (without batch)", signal, 2, 2);
 
         if (inputShapes.size() == 2) {
-            requireRank("deltas shape (without batch)", inputShapes.get(1), 1, 1);
+            Shape deltas = inputShapes.get(1);
+            requireRank("deltas shape (without batch)", deltas, 1, 1);
 
-            if (inputShapes.get(1).dim(0) != inputShapes.getFirst().dim(0)) {
-                throw new IllegalArgumentException("LiquidLayer: deltas timesteps must match signal timesteps");
+            if (deltas.dim(0) != signal.dim(0)) {
+                throw new IllegalArgumentException("Liquid: deltas timesteps must match signal timesteps");
             }
         }
 
-        Shape first = inputShapes.getFirst();
-
-        if (first.rank() != 2) {
-            throw Commons.illegalArgument("Liquid expects rank-2 inputs [timesteps, features]! Got: %s",
-                Arrays.toString(first.dims()));
-        }
-
-        int timesteps = first.dim(0);
+        int timesteps = signal.dim(0);
 
         if (config.returnSequences) {
             return List.of(Shape.of(timesteps, config.hiddenDimension));
@@ -129,33 +126,17 @@ public class LiquidLayer extends Layer {
     @Override
     public Tensor[] forward(StatesCache cache, Tensor... inputs) {
         requireInputCount(inputs.length, 1, 2);
-        requireRank("signal", inputs[0].shape(), 3, 3);
-
-        if (inputs.length == 2) {
-            requireRank("deltas", inputs[1].shape(), 2, 2);
-
-            if (inputs[1].shapeAt(0) != inputs[0].shapeAt(0) || inputs[1].shapeAt(1) != inputs[0].shapeAt(1)) {
-                throw new IllegalArgumentException("LiquidLayer: deltas must match signal batch and timesteps");
-            }
-        }
-
-        if (inputs.length < 1 || inputs.length > 2) {
-            throw Commons.illegalArgument("Liquid expects 1 input (signal) plus an optional deltas input! Got: %s",
-                inputs.length);
-        }
 
         Tensor input = inputs[0];
+        requireRank("signal", input.shape(), 3, 3);
 
-        if (input.rank() != 3) {
-            throw Commons.illegalArgument("Signal must have shape [batch, timesteps, features]! Got: %s",
-                Arrays.toString(input.shape().dims()));
-        }
-
-        Tensor deltas = inputs.length > 1 ? inputs[1] : null;
-
-        if (deltas != null && deltas.rank() != 2) {
-            throw Commons.illegalArgument("Deltas must have shape [batch, timesteps]! Got: %s",
-                Arrays.toString(deltas.shape().dims()));
+        Tensor deltas = null;
+        if (inputs.length == 2) {
+            deltas = inputs[1];
+            requireRank("deltas", deltas.shape(), 2, 2);
+            if (deltas.shapeAt(0) != input.shapeAt(0) || deltas.shapeAt(1) != input.shapeAt(1)) {
+                throw new IllegalArgumentException("Liquid: deltas must match signal batch and timesteps");
+            }
         }
 
         int batch = input.shapeAt(0);
@@ -219,7 +200,7 @@ public class LiquidLayer extends Layer {
      */
     @Override
     public Layer copy() {
-        LiquidLayer copy = new LiquidLayer(config);
+        Liquid copy = new Liquid(config);
         copyParameters(copy);
 
         return copy;
