@@ -56,6 +56,41 @@ class BroadcastGradientTest {
     }
 
     @Test
+    void rmsNormalizationWeightsTheCorrectionAndReducesBroadcastScaleGradients() {
+        double epsilon = 1e-5;
+        int[] shape = {2, 2, 3};
+        int[] broadcastShape = {2, 3};
+        Tensor input = Tensors.create(shape, 1, 2, -1, 4, -2, 3, 2, 5, 1, -3, 2, -4).withGrad();
+        Tensor scale = Tensors.vector(0.5f, 2, 3).withGrad();
+        Tensor upstream = Tensors.create(shape, 0.7f, -0.2f, 1.3f, -0.4f, 0.3f, 0.8f, 1, 2, 0, -1, 3, 2);
+        Tensor referenceInput = input.copy().withGrad();
+        Tensor referenceScale = scale.copy().withGrad();
+
+        Tensor result = input.rmsNorm(scale.broadcast(broadcastShape), epsilon);
+        Tensor rms = referenceInput.mul(referenceInput).mean(-1, true).add(epsilon).sqrt();
+        Tensor reference = referenceInput.div(rms).mul(referenceScale.broadcast(broadcastShape));
+        result.backward(upstream);
+        reference.backward(upstream);
+
+        assertArrayEquals(reference.data(), result.data(), 1e-6f);
+        assertArrayEquals(referenceInput.grad().data(), input.grad().data(), 1e-6f);
+        assertArrayEquals(referenceScale.grad().data(), scale.grad().data(), 1e-6f);
+    }
+
+    @Test
+    void rmsNormalizationScalesTheLastAxisOfRankFourTensors() {
+        Tensor input = Tensors.ones(1, 3, 2, 3);
+        Tensor scale = Tensors.vector(0.5f, 2, 3);
+        float[] expected = scale.broadcast(input.shape().dims()).data();
+
+        assertArrayEquals(expected, input.rmsNorm(scale, 0).data());
+        Tensor output = input.withGrad().rmsNorm(scale.withGrad(), 0);
+        assertArrayEquals(expected, output.data());
+        output.backward();
+        assertArrayEquals(new float[] {6, 6, 6}, scale.grad().data());
+    }
+
+    @Test
     void appliesColumnScalesWithinEachGraph() {
         Tensor batch = Tensors.ones(2, 2, 3).withGrad();
         Tensor scales = Tensors.create(new int[] {2, 1, 3}, 1, 2, 3, 4, 5, 6).withGrad();
