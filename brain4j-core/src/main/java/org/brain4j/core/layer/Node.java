@@ -124,7 +124,7 @@ public class Node implements Copyable<Node> {
             tensors.addAll(Arrays.asList(inTensors));
         }
 
-        Tensor[] out = layer.forward(cache, tensors.toArray(Tensor[]::new));
+        Tensor[] out = layer.forwardAt(cache, this, tensors.toArray(Tensor[]::new));
         computed.put(this, out);
 
         return out;

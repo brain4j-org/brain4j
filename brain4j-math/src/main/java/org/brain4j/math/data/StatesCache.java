@@ -1,9 +1,13 @@
 package org.brain4j.math.data;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
+import org.brain4j.math.gpu.device.Device;
 import org.brain4j.math.operations.attention.CachedAttention;
 import org.brain4j.math.tensor.Tensor;
 
@@ -15,6 +19,7 @@ public class StatesCache implements AutoCloseable {
 
     private final Map<Object, Tensor> tensorCache;
     private final Map<String, Tensor[]> states;
+    private final Map<Object, Recurrent> recurrent;
     private final boolean training;
     private final int capacity;
     private final Map<Object, CachedAttention> attention;
@@ -64,6 +69,7 @@ public class StatesCache implements AutoCloseable {
         this.training = training;
         this.capacity = capacity;
         this.attention = capacity == 0 ? Map.of() : new IdentityHashMap<>();
+        this.recurrent = capacity == 0 ? Map.of() : new IdentityHashMap<>();
         this.states = new HashMap<>();
         this.tensorCache = new HashMap<>();
     }
@@ -122,6 +128,62 @@ public class StatesCache implements AutoCloseable {
         return context;
     }
 
+    private record Recurrent(int batch, int next, Device device, Object value) {}
+
+    /**
+     * Gets or initializes mutable CPU state for a layer at the current decoding position.
+     *
+     * @param <S> type of the recurrent state
+     * @param layer identity of this use of the layer in the model
+     * @param type type used to cast a previously cached state
+     * @param batch batch size, fixed for the session
+     * @param rows number of new positions in the chunk
+     * @param initial factory called on the first chunk for this layer
+     * @return the mutable layer state owned by this cache
+     * @throws IllegalStateException if decoding is inactive or the layer position is out of sync
+     * @throws IllegalArgumentException if the chunk length, batch size or device is incompatible
+     * @throws ClassCastException if the cached state has a different type
+     */
+    public <S> S recurrentState(Object layer, Class<S> type, int batch, int rows, Supplier<S> initial) {
+        return recurrentState(layer, type, batch, rows, null, initial);
+    }
+
+    /**
+     * Gets or initializes mutable state for a layer and records the chunk as consumed.
+     * Call once per layer per chunk, then {@link #advance(int)} after all layers have run.
+     * The cache closes states that implement {@link AutoCloseable} when decoding ends.
+     *
+     * @param <S> type of the recurrent state
+     * @param layer identity of this use of the layer in the model
+     * @param type type used to cast a previously cached state
+     * @param batch batch size, fixed for the session
+     * @param rows number of new positions in the chunk
+     * @param device device associated with the state, or {@code null} for CPU
+     * @param initial factory called on the first chunk for this layer
+     * @return the mutable layer state owned by this cache
+     * @throws IllegalStateException if decoding is inactive or the layer position is out of sync
+     * @throws IllegalArgumentException if the chunk length, batch size or device is incompatible
+     * @throws ClassCastException if the cached state has a different type
+     */
+    public <S> S recurrentState(Object layer, Class<S> type, int batch, int rows, Device device, Supplier<S> initial) {
+        checkLength(rows);
+        Recurrent saved = recurrent.get(layer);
+        if (position != (saved == null ? 0 : saved.next)) {
+            throw new IllegalStateException("Recurrent state is out of sync with decoding position " + position);
+        }
+        if (saved != null && batch != saved.batch) {
+            throw new IllegalArgumentException("Batch size cannot change during decoding");
+        }
+
+        if (saved != null && saved.device != device) {
+            throw new IllegalArgumentException("Device cannot change during decoding");
+        }
+        S state = saved == null ? initial.get() : type.cast(saved.value);
+        recurrent.put(layer, new Recurrent(batch, position + rows, device, state));
+        pendingRows = rows;
+        return state;
+    }
+
     private void checkLength(int length) {
         if (closed || !isDecoding()) {
             throw new IllegalStateException("An active decoding session is required");
@@ -133,14 +195,40 @@ public class StatesCache implements AutoCloseable {
     }
 
     /**
-     * Releases the per-layer attention buffers after the last prediction.
+     * Releases the per-layer attention and recurrent buffers after the last prediction.
+     *
+     * @throws IllegalStateException if any resource fails to close
      */
     @Override
     public void close() {
-        if (!closed && isDecoding()) {
-            closed = true;
-            attention.values().forEach(CachedAttention::close);
-            attention.clear();
+        if (closed || !isDecoding()) {
+            return;
+        }
+
+        closed = true;
+        List<AutoCloseable> resources = new ArrayList<>(attention.values());
+        for (Recurrent state : recurrent.values()) {
+            if (state.value instanceof AutoCloseable resource) {
+                resources.add(resource);
+            }
+        }
+        attention.clear();
+        recurrent.clear();
+
+        IllegalStateException failure = null;
+        for (AutoCloseable resource : resources) {
+            try {
+                resource.close();
+            } catch (Exception exception) {
+                if (failure == null) {
+                    failure = new IllegalStateException("Failed to close decoding state", exception);
+                } else {
+                    failure.addSuppressed(exception);
+                }
+            }
+        }
+        if (failure != null) {
+            throw failure;
         }
     }
 

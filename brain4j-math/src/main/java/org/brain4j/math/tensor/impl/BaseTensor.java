@@ -1234,11 +1234,12 @@ public abstract class BaseTensor implements Tensor {
 
     /**
      * {@inheritDoc}
+     * <p>Moves the upstream gradient to this tensor's device before GPU backpropagation.
      */
     @Override
     public void backward(Tensor gradOutput) {
         Objects.requireNonNull(autogradContext, "Autograd is not enabled for this tensor");
-        autogradContext.backward(gradOutput);
+        autogradContext.backward(this instanceof GpuTensor gpu ? gradOutput.to(gpu.device()) : gradOutput);
     }
 
     /**
@@ -1329,14 +1330,12 @@ public abstract class BaseTensor implements Tensor {
      */
     @Override
     public Tensor rmsNorm(Tensor weight, double epsilon) {
+        var operation = new RMSNormOperation(epsilon);
         if (!usesGrad() && !weight.usesGrad()) {
-            Tensor owned = copy();
-            int features = owned.shape().dims()[owned.rank() - 1];
-            Tensor rms = owned.mul(owned).sum(-1, true).div(features).add(epsilon).sqrt();
-            return owned.div(rms).mul(weight);
+            return operation.compute(this, weight);
         }
 
-        return forward(new RMSNormOperation(epsilon), weight);
+        return forward(operation, weight);
     }
 
     /**

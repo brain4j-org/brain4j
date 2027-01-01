@@ -30,6 +30,22 @@ public class Registry<T> {
     }
 
     /**
+     * Registers a codec and adds class aliases for its concrete subtypes.
+     * Each alias uses the codec's serialized type identifier.
+     *
+     * @param <S> the type handled by the codec
+     * @param codec codec to register by type identifier and target class
+     * @param subtypes additional classes that use this codec
+     */
+    @SafeVarargs
+    public final <S extends T> void putSubtypes(Codec<S> codec, Class<? extends S>... subtypes) {
+        put(codec);
+        for (Class<? extends S> subtype : subtypes) {
+            byClass.put(subtype, codec);
+        }
+    }
+
+    /**
      * Find the codec for the given class.
      *
      * @return the matching codec, or {@code null} if missing

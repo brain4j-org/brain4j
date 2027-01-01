@@ -16,8 +16,8 @@ public record RMSNormOperation(double epsilon) implements Operation {
      */
     @Override
     public Tensor compute(Tensor... inputs) {
-        Tensor rms = rmsOf(inputs[0].copy());
-        return inputs[0].copy().div(rms).mul(inputs[1]);
+        Tensor input = inputs[0].copy();
+        return input.divHere(rmsOf(input)).mulHere(alignScale(input, inputs[1]));
     }
 
     /**
@@ -25,20 +25,29 @@ public record RMSNormOperation(double epsilon) implements Operation {
      */
     @Override
     public Tensor[] backward(Tensor gradOutput, Tensor output, Tensor... inputs) {
-        Tensor x = inputs[0];
-        Tensor w = inputs[1];
+        Tensor input = inputs[0];
+        Tensor weight = inputs[1];
 
-        Tensor go = gradOutput.copy();
-        Tensor rms = rmsOf(x.copy());
-        Tensor xh = x.copy().div(rms);
+        Tensor upstream = gradOutput.copy();
+        Tensor rms = rmsOf(input.copy());
+        Tensor normalized = input.copy().div(rms);
 
-        Tensor gradW = AddOperation.reduceTo(go.mul(xh), w);
+        Tensor gradWeight = AddOperation.reduceTo(upstream.mul(normalized), weight);
+        // Scale the copy without recording another dependency on the learned weight
+        Tensor weightedUpstream = upstream.mulHere(alignScale(input, weight));
+        Tensor correction = weightedUpstream.mul(normalized).mean(-1, true);
+        Tensor gradInput = weightedUpstream.sub(normalized.mul(correction)).div(rms);
 
-        int features = x.shape().dims()[x.rank() - 1];
-        Tensor meanGoXh = go.mul(xh).sum(-1, true).div(features);
-        Tensor dx = go.sub(xh.mul(meanGoXh)).mul(w).div(rms);
+        return new Tensor[] {gradInput, gradWeight};
+    }
 
-        return new Tensor[] { dx, gradW };
+    private static Tensor alignScale(Tensor input, Tensor weight) {
+        if (input.rank() == 4 && weight.rank() == 1) {
+            // A plain vector can also broadcast as an NCHW channel scale
+            return weight.copy().reshape(1, 1, 1, weight.shapeAt(0));
+        }
+
+        return weight;
     }
 
     private Tensor rmsOf(Tensor owned) {

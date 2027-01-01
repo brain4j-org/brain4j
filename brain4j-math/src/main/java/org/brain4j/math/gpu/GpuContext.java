@@ -2,6 +2,7 @@ package org.brain4j.math.gpu;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 
 import org.silicon.api.function.ComputeFunction;
 import org.silicon.api.function.ComputeModule;
@@ -18,6 +19,7 @@ public class GpuContext {
 
     private static final Map<Device, Map<String, ComputeFunction>> KERNEL_CACHE = new ConcurrentHashMap<>();
     private static final Map<Device, Map<String, ComputeModule>> MODULE_CACHE = new ConcurrentHashMap<>();
+    private static final Map<Device, Map<String, Supplier<ComputeModule>>> KERNEL_LOADERS = new ConcurrentHashMap<>();
 
     private GpuContext() {}
 
@@ -65,6 +67,17 @@ public class GpuContext {
     }
 
     /**
+     * Registers a kernel whose module is compiled on first lookup.
+     *
+     * @param device target device
+     * @param kernelName function name in the compiled module
+     * @param loader loader for that module
+     */
+    public static void registerLazy(Device device, String kernelName, Supplier<ComputeModule> loader) {
+        KERNEL_LOADERS.computeIfAbsent(device, key -> new ConcurrentHashMap<>()).put(kernelName, loader);
+    }
+
+    /**
      * Store a compiled module for later lookup.
      *
      * @param device target device
@@ -89,7 +102,7 @@ public class GpuContext {
     }
 
     /**
-     * Find a registered kernel.
+     * Find a registered kernel, loading its module on first lookup when needed.
      *
      * @param device target device
      * @param kernelName kernel name
@@ -97,18 +110,39 @@ public class GpuContext {
      */
     public static ComputeFunction findFunction(Device device, String kernelName) {
         Map<String, ComputeFunction> deviceKernels = KERNEL_CACHE.get(device);
+        ComputeFunction function = deviceKernels == null ? null : deviceKernels.get(kernelName);
+        if (function != null) {
+            return function;
+        }
 
-        if (deviceKernels == null) {
+        Map<String, Supplier<ComputeModule>> loaders = KERNEL_LOADERS.get(device);
+        Supplier<ComputeModule> loader = loaders == null ? null : loaders.get(kernelName);
+        if (loader != null) {
+            return KERNEL_CACHE.computeIfAbsent(device, key -> new ConcurrentHashMap<>())
+                    .computeIfAbsent(kernelName, name -> loadKernel(device, name, loader));
+        }
+
+        if (deviceKernels == null && loaders == null) {
             throw new IllegalStateException("No kernels registered for device: " + device);
         }
 
-        ComputeFunction function = deviceKernels.get(kernelName);
+        throw new IllegalStateException("Kernel " + kernelName + " not registered for device: " + device.name());
+    }
 
-        if (function == null) {
-            throw new IllegalStateException("Kernel " + kernelName + " not registered for device: " + device.name());
+    private static ComputeFunction loadKernel(Device device, String kernelName, Supplier<ComputeModule> loader) {
+        ComputeModule module = loader.get();
+        try {
+            ComputeFunction function = module.function(kernelName);
+            storeModule(device, kernelName, module);
+            return function;
+        } catch (SiliconException | RuntimeException failure) {
+            try {
+                module.close();
+            } catch (SiliconException | RuntimeException closeFailure) {
+                failure.addSuppressed(closeFailure);
+            }
+            throw new IllegalStateException("Failed to load kernel " + kernelName, failure);
         }
-
-        return function;
     }
 
     /**
@@ -139,6 +173,7 @@ public class GpuContext {
     public static void clearCache(Device device) {
         KERNEL_CACHE.remove(device);
         MODULE_CACHE.remove(device);
+        KERNEL_LOADERS.remove(device);
     }
 
     /**
@@ -147,6 +182,7 @@ public class GpuContext {
     public static void clearAllCaches() {
         KERNEL_CACHE.clear();
         MODULE_CACHE.clear();
+        KERNEL_LOADERS.clear();
     }
 
     /**

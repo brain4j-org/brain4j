@@ -98,6 +98,18 @@ public abstract class Layer implements Copyable<Layer>, ModelBlock {
      */
     public abstract Tensor[] forward(StatesCache cache, Tensor... inputs);
 
+    /**
+     * Runs the layer at a specific graph node so stateful layers can distinguish shared weights from shared state.
+     *
+     * @param cache cache for the current model invocation
+     * @param executionKey identity of this use of the layer
+     * @param inputs forward inputs
+     * @return the output tensors
+     */
+    protected Tensor[] forwardAt(StatesCache cache, Object executionKey, Tensor... inputs) {
+        return forward(cache, inputs);
+    }
+
     /** Validates the number of inputs for a layer. */
     protected void requireInputCount(int actual, int min, int max) {
         if (actual < min || actual > max) {

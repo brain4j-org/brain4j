@@ -3,6 +3,8 @@ name: Build
 on:
   push:
     branches: ["3.0", "main"]
+  pull_request:
+    branches: ["3.0", "main"]
 
 concurrency:
   group: build-${{ github.workflow }}-${{ github.ref }}
@@ -32,8 +34,8 @@ jobs:
       - name: Build shadow jars
         run: ./gradlew buildAll
 
-      - name: Run tests
-        run: ./gradlew test
+      - name: Run checks
+        run: ./gradlew check
 
       - name: Collect artifacts
         run: |
@@ -53,6 +55,7 @@ jobs:
           if-no-files-found: error
 
   release:
+    if: github.event_name == 'push'
     needs: [build]
     runs-on: ubuntu-latest
     permissions:
